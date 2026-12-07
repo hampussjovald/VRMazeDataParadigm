@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "asphaltparkingm_1bda7f70_Height.tif",
+    "assetName": "Cracked Asphalt",
+    "assetId": "6b1725266e0a5369da82a0f4",
+    "datasetId": "2fbf2df4-9604-4295-9759-fea9db4feabe",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "aa240ee2-d896-4c82-8bc1-668ed010c5d1",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:13.1590000Z",
+    "timestamp": 1796684028,
+    "checksum": "80f593c55771ed0e02994c68122d6424",
+    "metaFileChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+    "metaFileTimestamp": 1796682622,
+    "unityGUID": "6b530801b41baaf4e88c8df034a7739d"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/05_Silk_716b1d29_Mask.png",
+    "assetName": "Silk Fabric (HDRP)",
+    "assetId": "6b17248ce43e769fbf9a7c91",
+    "datasetId": "fefe0466-b903-4109-988e-0a074af51767",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "c3f8129b-a889-402b-92d7-b025d2a4341f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:37.9820000Z",
+    "timestamp": 1796684237,
+    "checksum": "059d58c30708c04afaf8d8a6a626a754",
+    "metaFileChecksum": "64174a63cdae4b84ccfa6293527d81c3",
+    "metaFileTimestamp": 1796684075,
+    "unityGUID": "e3814b536c96fbf468a51bf542cf6502"
+}

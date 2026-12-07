@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brightconcreteparking_e6057e5e_Metallic.png",
+    "assetName": "Worn Concrete Floor",
+    "assetId": "6b172460392b7c901e7055c8",
+    "datasetId": "73d303bf-7470-448b-a2b2-69225b8974ee",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "99dffed5-4789-4b63-aeb6-16d6abbebbf0",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:54.1750000Z",
+    "timestamp": 1796684462,
+    "checksum": "851bea1cffe8b3677ce94be15ddc523b",
+    "metaFileChecksum": "107169090efe3e7abc07ed728a0a9d5c",
+    "metaFileTimestamp": 1796684454,
+    "unityGUID": "b30030313c770524d9e7563662e6032b"
+}

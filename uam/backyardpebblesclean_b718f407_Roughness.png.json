@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "backyardpebblesclean_b718f407_Roughness.png",
+    "assetName": "Stoney Ground",
+    "assetId": "6b1725678869c0eeefb3122f",
+    "datasetId": "e8b9a208-4141-425b-9992-9f45a6fa9998",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "10e1cd33-7bfe-464b-b4e0-39d429fc3110",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:30:18.5050000Z",
+    "timestamp": 1796684209,
+    "checksum": "36b3a46c1ddfb9e4cfb752b9625b239a",
+    "metaFileChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+    "metaFileTimestamp": 1796682621,
+    "unityGUID": "90f0a07186c8f7e49b598c3047358985"
+}

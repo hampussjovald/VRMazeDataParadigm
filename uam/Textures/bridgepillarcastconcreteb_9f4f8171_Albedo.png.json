@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bridgepillarcastconcreteb_9f4f8171_Albedo.png",
+    "assetName": "Cast in Situ Concrete 1",
+    "assetId": "6b172470806b76f680d25ae6",
+    "datasetId": "41b76b0a-071d-40ee-9ece-3b7b627e9be0",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "86cea892-6fa5-4c5b-b0ad-e1daf5337922",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:10.8500000Z",
+    "timestamp": 1796684213,
+    "checksum": "e65c4900f7421f26d4ba8fc06a26ee40",
+    "metaFileChecksum": "ffefb7c26229690706ffc1d1544a1b64",
+    "metaFileTimestamp": 1796684076,
+    "unityGUID": "da66ed024e52b0d408acf0e49ae4a66d"
+}

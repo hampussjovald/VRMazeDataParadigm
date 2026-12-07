@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/blueconcreteb_bc69c25d_Metallic.png",
+    "assetName": "Blue concrete 1",
+    "assetId": "6b17247340141bbb107df447",
+    "datasetId": "83f01504-8959-4558-a9c5-4d51edd6155e",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "e9239d31-200a-416c-9b84-200a785db633",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:13.4840000Z",
+    "timestamp": 1796684189,
+    "checksum": "b3716e0f23bfabd4c52747102777c9a5",
+    "metaFileChecksum": "ea619ec9044720d9c0787f05c52abc64",
+    "metaFileTimestamp": 1796684081,
+    "unityGUID": "bf08ac2ae7af26940a351afd68db0b24"
+}

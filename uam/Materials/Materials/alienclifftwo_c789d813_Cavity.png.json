@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "alienclifftwo_c789d813_Cavity.png",
+    "assetName": "Sandstone Cliff",
+    "assetId": "6b1725d5e43e769fbf9a7e50",
+    "datasetId": "18b48a48-f74b-4ff5-9ecd-7c1dd329b5f3",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "d00fc6ee-e634-4426-a291-dd150a3f3964",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:32:08.2090000Z",
+    "timestamp": 1796683978,
+    "checksum": "45754c1c5ff82a4afb0c3ae64d3b4fd7",
+    "metaFileChecksum": "23db6a47607186ad05bc8511159d1c73",
+    "metaFileTimestamp": 1796682565,
+    "unityGUID": "27c1b4dbc5a7a934d93e68e3113e6437"
+}

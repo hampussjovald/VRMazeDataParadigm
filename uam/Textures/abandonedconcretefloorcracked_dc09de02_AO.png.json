@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/abandonedconcretefloorcracked_dc09de02_AO.png",
+    "assetName": "Damaged Concrete Floor",
+    "assetId": "6b17246e392b7c901e70570f",
+    "datasetId": "541fa2b8-111a-44df-ba7b-31a180307890",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "55f50573-0498-4b0b-939b-d4ac3f5ed43f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:08.5580000Z",
+    "timestamp": 1796684338,
+    "checksum": "b3aae8fd79d7bf519668fcaf15de22a5",
+    "metaFileChecksum": "825637131c5493079e3c5c5a9e0c5029",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "ebd0257739c08534b8438624b85cd574"
+}

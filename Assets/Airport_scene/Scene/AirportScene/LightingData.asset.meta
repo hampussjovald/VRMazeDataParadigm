@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: de47945e1ef0740468374b80082dd107
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 112000000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 56613
+  packageName: High Detail Airport - Full Version
+  packageVersion: 5.4
+  assetPath: Assets/Airport_scene/Scene/AirportScene/LightingData.asset
+  uploadId: 831884

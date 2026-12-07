@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brokendriveway_ed2a43f9_Cavity.png",
+    "assetName": "Damaged Concrete",
+    "assetId": "6b17255140141bbb107df5c1",
+    "datasetId": "9d08328f-1af0-41b8-9308-d8a3684f94c4",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "5cfa9074-cee8-4320-a456-b3fb42ca5251",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:57.3100000Z",
+    "timestamp": 1796684028,
+    "checksum": "79b1f3b66cb10bf0d924745d32c1c4d2",
+    "metaFileChecksum": "a834023dafe0b8ccf4c9114878babd10",
+    "metaFileTimestamp": 1796682522,
+    "unityGUID": "e0eedd6d3968b264f8a7d6dffc47928c"
+}

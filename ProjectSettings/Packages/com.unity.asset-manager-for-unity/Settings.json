@@ -1,0 +1,11 @@
+{
+    "m_Dictionary": {
+        "m_DictionaryValues": [
+            {
+                "type": "Unity.AssetManager.Core.Editor.SavedAssetSearchFilterSettings, Unity.AssetManager.Core.Editor, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+                "key": "AM4U.savedAssetSearchFilterSettings",
+                "value": "{\"m_Value\":{\"m_SavedAssetSearchFilters\":[{\"m_FilterId\":\"9b7782e7-9de2-449f-8455-85967a6b6aa5\",\"m_OrganizationId\":\"5772471538973\",\"m_FilterName\":\"New saved view\",\"m_AssetSearchFilter\":{\"Searches\":[],\"NameFilter\":{\"Included\":[],\"Excluded\":[],\"UseAndLogic\":true},\"DescriptionFilter\":{\"Included\":[],\"Excluded\":[],\"UseAndLogic\":true},\"AssetIds\":[],\"AssetVersions\":[],\"CreatedBy\":[],\"UpdatedBy\":[],\"Status\":[],\"Collection\":[\"\"],\"AssetTypeStrings\":[],\"AssetTypes\":[],\"Extensions\":[],\"TagsFilter\":{\"Included\":[],\"Excluded\":[],\"UseAndLogic\":true},\"Labels\":[],\"IsExactMatchSearch\":false,\"m_SerializableSearchFilterMetadata\":{\"textMedatatas\":[],\"booleanMedatatas\":[],\"numberMedatatas\":[],\"urlMedatatas\":[],\"timestampMedatatas\":[],\"userMedatatas\":[],\"singleSelectionMedatatas\":[],\"multiSelectionMedatatas\":[]},\"m_CreatedAtIncludedSerialized\":\"\",\"m_CreatedAtExcludedSerialized\":\"\",\"m_UpdatedAtIncludedSerialized\":\"\",\"m_UpdatedAtExcludedSerialized\":\"\"},\"m_SortingOptions\":{\"SortField\":1,\"SortingOrder\":1}}]}}"
+            }
+        ]
+    }
+}

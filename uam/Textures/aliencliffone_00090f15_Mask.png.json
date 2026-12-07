@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/aliencliffone_00090f15_Mask.png",
+    "assetName": "Sandstone Cliff 1 (HDRP)",
+    "assetId": "6b17248e392b7c901e70584f",
+    "datasetId": "384a9001-066d-4410-9195-9344ed787d42",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "01a86883-616b-4f3b-9faf-ad9253cf83f7",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:39.8720000Z",
+    "timestamp": 1796684025,
+    "checksum": "fe3bce293439004261bd069964434b37",
+    "metaFileChecksum": "9d069180d8cd168bc1f121d0240cd484",
+    "metaFileTimestamp": 1796683860,
+    "unityGUID": "969e6bbc3b3ca6e47b3b431b96b3662c"
+}

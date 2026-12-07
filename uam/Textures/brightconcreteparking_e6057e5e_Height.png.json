@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brightconcreteparking_e6057e5e_Height.png",
+    "assetName": "Worn Concrete Floor",
+    "assetId": "6b172460392b7c901e7055c8",
+    "datasetId": "73d303bf-7470-448b-a2b2-69225b8974ee",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "99dffed5-4789-4b63-aeb6-16d6abbebbf0",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:54.1750000Z",
+    "timestamp": 1796684465,
+    "checksum": "05fa79b7789d54cc27618fdd64463d4b",
+    "metaFileChecksum": "fa792103045a04cb1c373ff66bbd72a7",
+    "metaFileTimestamp": 1796684451,
+    "unityGUID": "5b9131aa0b08052469343dc71206acf0"
+}

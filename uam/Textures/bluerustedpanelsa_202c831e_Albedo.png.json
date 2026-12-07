@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bluerustedpanelsa_202c831e_Albedo.png",
+    "assetName": "Steel Panel 1",
+    "assetId": "6b172464844324c84af35310",
+    "datasetId": "8fbc6a2d-4fab-419d-9e12-ac24d0f7df28",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "4c086a10-ebef-4587-aeb9-3b659d77763b",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.6610000Z",
+    "timestamp": 1796684421,
+    "checksum": "dc4d4023f70e996076ac72c35efc9ee4",
+    "metaFileChecksum": "fb9642b020f240ccf6bd4ac39205fc4d",
+    "metaFileTimestamp": 1796684253,
+    "unityGUID": "1a07f356225a7f8468a222c0796f5256"
+}

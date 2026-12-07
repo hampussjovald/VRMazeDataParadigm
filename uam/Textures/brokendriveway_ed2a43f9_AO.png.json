@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brokendriveway_ed2a43f9_AO.png",
+    "assetName": "Damaged Concrete",
+    "assetId": "6b17245d404d33f38a6fd121",
+    "datasetId": "984cfcb3-7478-4d3d-83cf-c1ada38a2874",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "296fcd5f-84c2-4ddf-8c18-b6ac61b11d15",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:52.5560000Z",
+    "timestamp": 1796684500,
+    "checksum": "7444560f59c45e069c5bf13f72982ea0",
+    "metaFileChecksum": "b33c488f7a0c174ef158e3ebcbcef0f5",
+    "metaFileTimestamp": 1796684453,
+    "unityGUID": "afc92e1fb4bc46344996b44ff912ca33"
+}

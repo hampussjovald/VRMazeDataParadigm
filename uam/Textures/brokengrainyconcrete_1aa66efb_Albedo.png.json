@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brokengrainyconcrete_1aa66efb_Albedo.png",
+    "assetName": "Concrete Ground",
+    "assetId": "6b17246f40141bbb107df3fd",
+    "datasetId": "34fa622c-ab0f-454c-9096-d7a5a68936ec",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "f647cd10-074d-40ff-b3d3-7f538f901ef5",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:09.8090000Z",
+    "timestamp": 1796684181,
+    "checksum": "8d57b5592623d9df575fca1078728b97",
+    "metaFileChecksum": "8e3f09b22a0980d8aa98ee5f6fd836a4",
+    "metaFileTimestamp": 1796684077,
+    "unityGUID": "46dc967f49b214d459cb5cc6621722ae"
+}

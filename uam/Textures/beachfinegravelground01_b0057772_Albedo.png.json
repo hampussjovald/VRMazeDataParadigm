@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachfinegravelground01_b0057772_Albedo.png",
+    "assetName": "Beach Sand",
+    "assetId": "6b17247440141bbb107df464",
+    "datasetId": "de84926e-8442-4834-81c1-b69a324bb977",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "1d283cb4-172a-49ba-af25-d5f519e1d2f8",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:14.0170000Z",
+    "timestamp": 1796684179,
+    "checksum": "881863b8ed1b531c13099198d6c32906",
+    "metaFileChecksum": "6f4894f93d2684888202d42479813085",
+    "metaFileTimestamp": 1796684082,
+    "unityGUID": "5c8ad87cb95ee7243a2c8c19a8c4a22b"
+}

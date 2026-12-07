@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/asphalt_a_e37ff925_Height.png",
+    "assetName": "Old Road Asphalt",
+    "assetId": "6b17246b806b76f680d25a5f",
+    "datasetId": "34fb685c-8aa2-4f92-9079-45aba2f42c0d",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "0df5390e-5d0b-48b2-9e90-f9d84830e5ca",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:05.7220000Z",
+    "timestamp": 1796684379,
+    "checksum": "ffe7a1e8d716e73622bac81413d7f64c",
+    "metaFileChecksum": "224a37efc8b0a47f73875687bc98f976",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "fe0741fcd011c33409428cc17b7f7537"
+}

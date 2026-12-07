@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachsandfootprints_ed201ef3_AO.png",
+    "assetName": "Sandy Ground",
+    "assetId": "6b172465844324c84af3531a",
+    "datasetId": "efe045c2-60f2-4572-8b7d-9586dfc61825",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "54b722b6-72a9-4ead-9808-6c8a0b49c3ae",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.8620000Z",
+    "timestamp": 1796684404,
+    "checksum": "afe435052ba4ff8263f04efd5941423a",
+    "metaFileChecksum": "b464557c9d36fe0282bd6fcd38a5a5e7",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "403c0d260bfa7264e86f7d9b681de043"
+}

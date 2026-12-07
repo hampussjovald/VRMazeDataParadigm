@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "bridgepillarcastconcretec_fdf869b6_Bump.png",
+    "assetName": "Cast in Situ Concrete",
+    "assetId": "6b17255140141bbb107df5c3",
+    "datasetId": "cc843423-18eb-405a-bfab-0bfb4a69a5cf",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "7912bb9e-9fe0-4841-9694-f7e1eef443ca",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:56.8610000Z",
+    "timestamp": 1796684032,
+    "checksum": "755d770afc7be54eedbb8787818da47f",
+    "metaFileChecksum": "f06e95bf717b0c9f4aafe5f96a0587ba",
+    "metaFileTimestamp": 1796682580,
+    "unityGUID": "39fa276b506b90c4c9172c78e1890cef"
+}

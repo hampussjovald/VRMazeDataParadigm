@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brightfadedbrickwall_93dad476_Albedo.png",
+    "assetName": "Worn Brick Wall",
+    "assetId": "6b1724601270e8ea6637fd16",
+    "datasetId": "f8ff3781-29c6-4920-801f-dd063196838d",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "ee6b7da8-31a1-42ad-b10a-e520e7d4b5a7",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:54.6380000Z",
+    "timestamp": 1796684510,
+    "checksum": "44e397132a6aca46ec924fabb258dbea",
+    "metaFileChecksum": "827dfce8880284bffa0a391af54fc147",
+    "metaFileTimestamp": 1796684452,
+    "unityGUID": "0c5158d0796cae442a5057652b69605b"
+}

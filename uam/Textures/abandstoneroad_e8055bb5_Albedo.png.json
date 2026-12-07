@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/abandstoneroad_e8055bb5_Albedo.png",
+    "assetName": "Stoney Road",
+    "assetId": "6b172462aa49174debf1b791",
+    "datasetId": "4464321a-cfc4-4362-9df0-9e9e286a8337",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "3ed919e4-6f85-49b8-a60a-9a5f07efe3b4",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:56.5650000Z",
+    "timestamp": 1796684439,
+    "checksum": "0798a98d5ab7702d7f9f6654837de24f",
+    "metaFileChecksum": "4cd1121b874ebe2f4615532a5979c88b",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "300035e95b06137449808f3616db97a6"
+}

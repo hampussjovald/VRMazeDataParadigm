@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brickplasterb_bae32243_Height.png",
+    "assetName": "Brick Wall",
+    "assetId": "6b1725371270e8ea6638000e",
+    "datasetId": "21b9a241-88b5-468a-978e-ea97edbaf987",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "24205d33-968a-45d1-a211-499e28828ed0",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:30.6320000Z",
+    "timestamp": 1796683998,
+    "checksum": "0ca9e4eab8acf831d739052f9e22045b",
+    "metaFileChecksum": "83f6f52ccc18c3fd675b85cc59a86598",
+    "metaFileTimestamp": 1796682519,
+    "unityGUID": "705aa76067d9844469ca8466d21cf97d"
+}

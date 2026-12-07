@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bluewhiteglossydirtytiles_fb8a30eb_AO.png",
+    "assetName": "Tiled Floor",
+    "assetId": "6b172462404d33f38a6fd193",
+    "datasetId": "814a4e51-567e-44e4-a52b-bb2444df0135",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "930a6fe7-96da-4b63-9cb2-5a03297bbdf1",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:56.5970000Z",
+    "timestamp": 1796684277,
+    "checksum": "9cd6c7064f52922517f5b733ed37605c",
+    "metaFileChecksum": "7c49a2a6d2a32af668f25f1210e38e90",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "0956492321060044f95b478d64931987"
+}

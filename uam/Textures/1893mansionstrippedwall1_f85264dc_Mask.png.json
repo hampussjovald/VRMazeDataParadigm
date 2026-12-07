@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/1893mansionstrippedwall1_f85264dc_Mask.png",
+    "assetName": "Plaster Wall (HDRP)",
+    "assetId": "6b172490aa49174debf1b9a6",
+    "datasetId": "881b154c-2279-4ce9-9c10-d83a62534607",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "80a8aa68-9e66-4221-995b-14aa0a634a07",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:42.1100000Z",
+    "timestamp": 1796683989,
+    "checksum": "9a3d236be8624dfc554672a1f52c54c4",
+    "metaFileChecksum": "dfd928aff72f5541ea5627a18927c717",
+    "metaFileTimestamp": 1796683861,
+    "unityGUID": "937bfb420d418da45acb5c9c588923c0"
+}

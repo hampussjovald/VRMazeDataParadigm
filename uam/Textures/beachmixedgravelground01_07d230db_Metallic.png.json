@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachmixedgravelground01_07d230db_Metallic.png",
+    "assetName": "Stone Ground 1",
+    "assetId": "6b172464392b7c901e705632",
+    "datasetId": "4f1048ae-356e-4b87-ab89-451dceb74c78",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "4f588805-2231-4f50-b80e-2bdf654608bc",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.5350000Z",
+    "timestamp": 1796684403,
+    "checksum": "25fbe2a7708f973ae3e184ebd679eea6",
+    "metaFileChecksum": "9f27ab644bd4b4f5b716c68e73b22fe7",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "6efae2896829a6e4ca643ea732870e81"
+}

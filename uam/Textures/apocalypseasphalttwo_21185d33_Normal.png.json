@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/apocalypseasphalttwo_21185d33_Normal.png",
+    "assetName": "Old Damaged Asphalt 1",
+    "assetId": "6b17246c40141bbb107df39a",
+    "datasetId": "eb95c390-8f5a-44ec-b3b9-10ccc9232a82",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "0cb8a362-5922-444b-bf76-09b4c6fd8096",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:05.9940000Z",
+    "timestamp": 1796684437,
+    "checksum": "fa68656c722aff8db63f61fd7d13cc54",
+    "metaFileChecksum": "865e62efdfe038ff6b4f8e7546cd7c37",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "4cf6b0849b87c294b8063a8ee2016024"
+}

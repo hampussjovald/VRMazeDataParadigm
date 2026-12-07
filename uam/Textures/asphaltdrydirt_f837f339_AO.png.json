@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/asphaltdrydirt_f837f339_AO.png",
+    "assetName": "Dirty Worn Asphalt",
+    "assetId": "6b17246e40141bbb107df3d4",
+    "datasetId": "24ac2b29-7d6b-440a-9ff1-a077dd0eebb4",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "32c8d1d2-8913-45ec-8811-f70ff56ae50e",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:08.4850000Z",
+    "timestamp": 1796684307,
+    "checksum": "b50f896acd37aae8053fe8f6aa237eb3",
+    "metaFileChecksum": "f4f3c2de8a72bc625751a6e6133f8269",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "1a3473db2d03c384fa253bd0543bbf00"
+}

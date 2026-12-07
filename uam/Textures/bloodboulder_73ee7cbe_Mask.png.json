@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bloodboulder_73ee7cbe_Mask.png",
+    "assetName": "Red boulder (HDRP)",
+    "assetId": "6b17249069606c5d1644c4c0",
+    "datasetId": "ba86e6d6-2f50-4ae7-8958-38194d276845",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "7b22d85a-0f01-48aa-8c80-18369c66a35f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:41.7140000Z",
+    "timestamp": 1796683995,
+    "checksum": "6714ac1fdae5c28d9ec24167d1f9399a",
+    "metaFileChecksum": "4422376acdc9fa2e5d1027beaeae7641",
+    "metaFileTimestamp": 1796683860,
+    "unityGUID": "73e5be8be66a799409c3e404d30c41a2"
+}

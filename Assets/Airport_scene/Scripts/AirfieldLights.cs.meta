@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: ddfc93845e0a1a34e955e367050ab37a
+MonoImporter:
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 56613
+  packageName: High Detail Airport - Full Version
+  packageVersion: 5.4
+  assetPath: Assets/Airport_scene/Scripts/AirfieldLights.cs
+  uploadId: 831884

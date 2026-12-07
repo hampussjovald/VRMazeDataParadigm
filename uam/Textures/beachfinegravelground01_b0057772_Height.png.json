@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachfinegravelground01_b0057772_Height.png",
+    "assetName": "Beach Sand",
+    "assetId": "6b17247440141bbb107df464",
+    "datasetId": "de84926e-8442-4834-81c1-b69a324bb977",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "1d283cb4-172a-49ba-af25-d5f519e1d2f8",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:14.0170000Z",
+    "timestamp": 1796684162,
+    "checksum": "47935da657190ad262d6de6cd5f25ab2",
+    "metaFileChecksum": "c6ee050cab6eab71d30835d9d46c1e39",
+    "metaFileTimestamp": 1796684078,
+    "unityGUID": "908738e5afa53d94789f92f22086577c"
+}

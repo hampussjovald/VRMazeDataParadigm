@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/1893mansioncarpetfloorclean_79af0f55_Height.png",
+    "assetName": "Carpet Flooring 1",
+    "assetId": "6b17247140141bbb107df415",
+    "datasetId": "aebe3a14-b0e1-4272-8a7b-dbb0254bab19",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "8d0fddfe-d27e-4033-9262-22ccbee92ad5",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:11.0510000Z",
+    "timestamp": 1796684148,
+    "checksum": "0a75c845a224c954c12807a760c99cb6",
+    "metaFileChecksum": "adf1cc38445753f8b40170e9c26abbe0",
+    "metaFileTimestamp": 1796684076,
+    "unityGUID": "25af05a803b23d24794a75b336bf671a"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/BF10041-755_b9eb9ec5_Mask.png",
+    "assetName": "Patterned Fabric 9 (HDRP)",
+    "assetId": "6b172490fd697ab47b30c29a",
+    "datasetId": "95bd837e-3c8b-4933-8992-7b7ace146432",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "80265edb-354a-45d4-b171-96b9405bac02",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:42.5550000Z",
+    "timestamp": 1796683985,
+    "checksum": "8004fb3e3bacc0be23ed29d84ad9500e",
+    "metaFileChecksum": "3fed60825d7265ec8faa0d68a9a95050",
+    "metaFileTimestamp": 1796683860,
+    "unityGUID": "42383217aa662884cb3c0724f2ab69b5"
+}

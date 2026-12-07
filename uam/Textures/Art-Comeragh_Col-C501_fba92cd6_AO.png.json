@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/Art-Comeragh_Col-C501_fba92cd6_AO.png",
+    "assetName": "Rough Leather 1",
+    "assetId": "6b172468806b76f680d25a26",
+    "datasetId": "d70944aa-37da-48a5-bdb0-1845e02ff029",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "54fc9fec-6e1c-4025-82a8-91fe5474522f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:02.4780000Z",
+    "timestamp": 1796684395,
+    "checksum": "49f372c3ffa3eb4202051df91c1ae31a",
+    "metaFileChecksum": "0f34c7fcb42d09e202ed2406b813528f",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "caeeadf7f7a823a45bf026b9fdee3249"
+}

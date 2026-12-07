@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/aband_largepeelingpaint_249f6c0f_Height.png",
+    "assetName": "Painted Plaster Wall",
+    "assetId": "6b17246b69606c5d1644c34f",
+    "datasetId": "7f3ce048-083a-40d5-9691-ec7210e8b299",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "32e8b253-c19b-4c14-9fbf-00d94b6bc6ed",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:06.0200000Z",
+    "timestamp": 1796684312,
+    "checksum": "200159b782a7378f0989da972dc6ebda",
+    "metaFileChecksum": "253e53f4f873568d4c0fb73ae444bf60",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "a8916fc5c6a55e94facfdeb039be23c2"
+}

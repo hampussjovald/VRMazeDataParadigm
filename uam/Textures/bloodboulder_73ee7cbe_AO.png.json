@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bloodboulder_73ee7cbe_AO.png",
+    "assetName": "Red boulder",
+    "assetId": "6b17245d404d33f38a6fd11b",
+    "datasetId": "5bcabd79-ef74-41f1-a043-8701428ab524",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "832ea7eb-213f-43b5-9ab0-a90993878590",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:52.3940000Z",
+    "timestamp": 1796684454,
+    "checksum": "6a5b9012ef491c1301d8c76f533bc0a8",
+    "metaFileChecksum": "9f9dc5f1a4aaf7c3bdeef546dad7f9c8",
+    "metaFileTimestamp": 1796684451,
+    "unityGUID": "76da6b17c1528e447b1dfee302cf5769"
+}

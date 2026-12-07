@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachsandfootprints_ed201ef3_Height.png",
+    "assetName": "Sandy Ground",
+    "assetId": "6b172465844324c84af3531a",
+    "datasetId": "efe045c2-60f2-4572-8b7d-9586dfc61825",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "54b722b6-72a9-4ead-9808-6c8a0b49c3ae",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.8620000Z",
+    "timestamp": 1796684385,
+    "checksum": "94b3ea1a0ccfade144b1b10eb207579e",
+    "metaFileChecksum": "7293be3e48779e934e2662d6f89bc60b",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "6d175a2e9e69a8548a144f7bfe236a70"
+}

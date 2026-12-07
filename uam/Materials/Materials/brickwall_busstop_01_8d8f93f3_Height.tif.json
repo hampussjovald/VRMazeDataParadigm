@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brickwall_busstop_01_8d8f93f3_Height.tif",
+    "assetName": "Brick Wall",
+    "assetId": "6b17253aaa49174debf1ba30",
+    "datasetId": "60a49089-8b9e-4880-96e0-b1a6c17ff83a",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "71f07d44-d18d-4012-ac82-08af7e3e7cf4",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:32.7770000Z",
+    "timestamp": 1796683861,
+    "checksum": "cce3b316b83b5339c54837292b188e51",
+    "metaFileChecksum": "e236bcd65eb7765b5e72d698ac517e24",
+    "metaFileTimestamp": 1796682536,
+    "unityGUID": "f278e7eb923d5bc408b1b3a7f333c2f5"
+}

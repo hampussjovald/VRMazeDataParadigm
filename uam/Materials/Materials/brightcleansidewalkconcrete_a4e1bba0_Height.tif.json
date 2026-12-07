@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brightcleansidewalkconcrete_a4e1bba0_Height.tif",
+    "assetName": "Concrete Sidewalk",
+    "assetId": "6b172551f72ae4a57baebed2",
+    "datasetId": "6d4e481b-a21c-4968-a31e-e9fe7f84adc9",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "689334a9-adce-4e35-9a71-357c867c65b6",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:56.7520000Z",
+    "timestamp": 1796684026,
+    "checksum": "7560452122b2fedbf3fa7b1849d8de59",
+    "metaFileChecksum": "799c3c35469f21f061d6fb496ede7f62",
+    "metaFileTimestamp": 1796682562,
+    "unityGUID": "e611fa0f3d71b274baca56ec07d76116"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brokengrainyconcrete_1aa66efb_Height.png",
+    "assetName": "Concrete Ground",
+    "assetId": "6b17246f40141bbb107df3fd",
+    "datasetId": "34fa622c-ab0f-454c-9096-d7a5a68936ec",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "f647cd10-074d-40ff-b3d3-7f538f901ef5",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:09.8090000Z",
+    "timestamp": 1796684180,
+    "checksum": "7b8a454f6b6681ebf8b640da06f9c7cd",
+    "metaFileChecksum": "cb9ade45270f4aff7d58cc4ff3cf8add",
+    "metaFileTimestamp": 1796684077,
+    "unityGUID": "49db83e0218895d4ab00e253f25bb1fd"
+}

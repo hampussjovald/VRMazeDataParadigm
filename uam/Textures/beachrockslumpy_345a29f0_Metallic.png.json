@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachrockslumpy_345a29f0_Metallic.png",
+    "assetName": "Rocky Ground",
+    "assetId": "6b172469fd697ab47b30c10e",
+    "datasetId": "62e101a8-30ce-48ad-9408-98dec1f58940",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "f0ac718a-264b-4c44-aad3-f268ba7fbfa5",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:03.3090000Z",
+    "timestamp": 1796684397,
+    "checksum": "d515de98eb48d1c3f4beebf8fcd54cb5",
+    "metaFileChecksum": "14f0ccd04ec14096bafda7e44ccb6433",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "c70ccf4bb326ae14ba61724c71ad2845"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brightcleansidewalkconcrete_a4e1bba0_AO.png",
+    "assetName": "Concrete Sidewalk",
+    "assetId": "6b17246faa49174debf1b89b",
+    "datasetId": "c91cfe35-19c2-473e-b5f1-2a75306eac7c",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "7cc9a4f6-636b-468f-8247-99e65cb7fd0f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:09.6520000Z",
+    "timestamp": 1796684426,
+    "checksum": "a5cf0b61ed3d8a152e58fbb25ab99990",
+    "metaFileChecksum": "dca049a9ac2b119f8e856eb84c2be2ee",
+    "metaFileTimestamp": 1796684250,
+    "unityGUID": "6082bbb627c186e4ebea7cbd8c15be40"
+}

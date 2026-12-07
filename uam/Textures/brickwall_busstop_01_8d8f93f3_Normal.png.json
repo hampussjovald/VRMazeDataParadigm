@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brickwall_busstop_01_8d8f93f3_Normal.png",
+    "assetName": "Brick Wall 3",
+    "assetId": "6b172472844324c84af3541b",
+    "datasetId": "7e1f4bbc-f06a-48c1-a84e-4a41e3907d2a",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "022a0f95-db4e-413f-b693-23922cac5b71",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:12.4580000Z",
+    "timestamp": 1796684214,
+    "checksum": "de6b247c2649d2b994bbf93097e42cf8",
+    "metaFileChecksum": "28a670d6c8b575f65e6f38d0fa1a6f7f",
+    "metaFileTimestamp": 1796684076,
+    "unityGUID": "9cc687c0612222c43991bc1b79eda44a"
+}

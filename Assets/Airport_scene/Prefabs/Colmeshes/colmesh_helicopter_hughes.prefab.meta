@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 699845875fc02044fb6a842cdb9af3d1
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 56613
+  packageName: High Detail Airport - Full Version
+  packageVersion: 5.4
+  assetPath: Assets/Airport_scene/Prefabs/Colmeshes/colmesh_helicopter_hughes.prefab
+  uploadId: 831884

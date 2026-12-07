@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brickwall_busstop_01_8d8f93f3_Cavity.png",
+    "assetName": "Brick Wall",
+    "assetId": "6b17253aaa49174debf1ba30",
+    "datasetId": "60a49089-8b9e-4880-96e0-b1a6c17ff83a",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "71f07d44-d18d-4012-ac82-08af7e3e7cf4",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:32.7770000Z",
+    "timestamp": 1796683978,
+    "checksum": "093192dd24bc2c026904106325988fa2",
+    "metaFileChecksum": "7ea71413535703aafac94f113e5d180d",
+    "metaFileTimestamp": 1796682550,
+    "unityGUID": "158626fa1d112f040a7b1f2fe0e7df2c"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bloodboulder_73ee7cbe_Albedo.png",
+    "assetName": "Red boulder",
+    "assetId": "6b17245d404d33f38a6fd11b",
+    "datasetId": "5bcabd79-ef74-41f1-a043-8701428ab524",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "832ea7eb-213f-43b5-9ab0-a90993878590",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:52.3940000Z",
+    "timestamp": 1796684466,
+    "checksum": "a83faa197c283a9ada3f3c3a64583c9a",
+    "metaFileChecksum": "26e194aa80a1cf162a34e7bf9b3368dd",
+    "metaFileTimestamp": 1796684451,
+    "unityGUID": "f5b5ba839e316dc4b922b35be08d475e"
+}

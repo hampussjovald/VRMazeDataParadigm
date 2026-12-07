@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/451-Oxide_06-Turquoise_d22f0cf8_Albedo.png",
+    "assetName": "Coarse Fabric",
+    "assetId": "6b1724701270e8ea6637fe7d",
+    "datasetId": "6dbba802-7fed-45e5-9a98-bc68d43965d0",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "8f1b8d8d-72cf-40c8-9da1-12888135babe",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:10.4640000Z",
+    "timestamp": 1796684210,
+    "checksum": "b08433d53b31e1c378d01bcfa56f6da2",
+    "metaFileChecksum": "2ca0b211553502ac77110fc9051938f6",
+    "metaFileTimestamp": 1796684077,
+    "unityGUID": "fb10170249de8f947a20f68d4333924f"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/1893mansionwoodfloordirty_4488250e_Normal.png",
+    "assetName": "Wooden Planks 1",
+    "assetId": "6b172460806b76f680d2597a",
+    "datasetId": "8ab10fe2-faaf-447f-aee7-38a10acf5df3",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "632508cc-0b2b-4813-b5ea-237e7994fd26",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:54.6060000Z",
+    "timestamp": 1796684485,
+    "checksum": "43920ec84abef94f4159fe52efe89a10",
+    "metaFileChecksum": "5ed5bc2255f1e0831593b68b9a1a2cac",
+    "metaFileTimestamp": 1796684451,
+    "unityGUID": "dd0e59b9c2453ce478296eb5918eabd4"
+}

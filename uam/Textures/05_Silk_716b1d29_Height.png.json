@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/05_Silk_716b1d29_Height.png",
+    "assetName": "Silk Fabric",
+    "assetId": "6b172464844324c84af35312",
+    "datasetId": "8333308c-e84e-4524-a4d5-37af1515c50b",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "9578202b-466e-4ffc-b790-c6a5c4048105",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.8460000Z",
+    "timestamp": 1796684400,
+    "checksum": "090f44a0d424c704dc547e262b091669",
+    "metaFileChecksum": "0da90392f50ce0e92db43046b6104384",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "d964c23dd9ebe1945a1a076f2144af01"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/backyardpebblesclean_b718f407_Mask.png",
+    "assetName": "Stoney Ground 1 (HDRP)",
+    "assetId": "6b1724871270e8ea6637fee2",
+    "datasetId": "a38525c4-7906-4d92-909f-e80195ee64fe",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "436b3b7a-b993-4ce8-b166-de70b84e07e1",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:33.4250000Z",
+    "timestamp": 1796684437,
+    "checksum": "2c80dc3fbfe78513fb16d71cc0afbebd",
+    "metaFileChecksum": "9fe327873744c4151fa5b53714524702",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "53ecaf6d14f61284cb673c1f230132cd"
+}

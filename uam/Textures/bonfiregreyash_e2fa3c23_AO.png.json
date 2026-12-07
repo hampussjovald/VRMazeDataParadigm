@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bonfiregreyash_e2fa3c23_AO.png",
+    "assetName": "Bonfire Ashes",
+    "assetId": "6b172472aa49174debf1b8de",
+    "datasetId": "c466523b-5dc2-4213-a757-4c9e3a196481",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "49351f17-e456-48dd-9119-a6d7c9213fe6",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:12.9480000Z",
+    "timestamp": 1796684179,
+    "checksum": "f2debc961bf3b01ea029a93fbf150966",
+    "metaFileChecksum": "0c785d1ea2281059b4909e0a9e02ad51",
+    "metaFileTimestamp": 1796684082,
+    "unityGUID": "56ee0b774abe64f4eacf9c5188a6e10a"
+}

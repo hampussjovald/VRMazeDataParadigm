@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/blackrocksrandom_e015bea0_AO.png",
+    "assetName": "Stoney Ground 2",
+    "assetId": "6b172462e43e769fbf9a7a9b",
+    "datasetId": "e86affae-ac40-46d1-8832-81933e4c6cfe",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "26a00244-89d0-44f1-a883-fe0cd26813af",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:56.5540000Z",
+    "timestamp": 1796684401,
+    "checksum": "9c6e8189a4be229060a5e923d8b2a446",
+    "metaFileChecksum": "54f66789bf68932cd32935da1a42a635",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "c73df026e356fea4a9f6b495d96e8525"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/alienclifftwo_c789d813_Height.png",
+    "assetName": "Sandstone Cliff 2",
+    "assetId": "6b172465392b7c901e70563d",
+    "datasetId": "069cc1c2-9f92-46df-9d58-5c3346ac62b1",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "60f6d365-28fc-4639-bb7f-3b000b9511ba",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:59.0320000Z",
+    "timestamp": 1796684346,
+    "checksum": "8b9652bdfacef817c245345bc0ad6853",
+    "metaFileChecksum": "f18ad039f822d2f5875914606db4f33d",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "95bb22a46d07bc648a6f1cd494e1c83c"
+}

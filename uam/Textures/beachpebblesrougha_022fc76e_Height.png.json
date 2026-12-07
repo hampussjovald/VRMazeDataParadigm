@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachpebblesrougha_022fc76e_Height.png",
+    "assetName": "Rippled Sand 1",
+    "assetId": "6b172469aa49174debf1b826",
+    "datasetId": "52b591af-befe-4853-95f0-6d19baa8eeba",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "a841704e-1e86-4fb3-9bf3-d8e8a60dfd58",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:03.4990000Z",
+    "timestamp": 1796684379,
+    "checksum": "4b3d2e20877400cc8b91a7e1821d6089",
+    "metaFileChecksum": "4f0ca8f58971e086527329708eb437a6",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "83cacba70287f1d4abe007f2a49cf651"
+}

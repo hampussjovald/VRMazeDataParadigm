@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bonfiregreyash_e2fa3c23_Albedo.png",
+    "assetName": "Bonfire Ashes",
+    "assetId": "6b172472aa49174debf1b8de",
+    "datasetId": "c466523b-5dc2-4213-a757-4c9e3a196481",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "49351f17-e456-48dd-9119-a6d7c9213fe6",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:12.9480000Z",
+    "timestamp": 1796684177,
+    "checksum": "692757527f9f0ab8295b2cdedd5f502d",
+    "metaFileChecksum": "6aa8b472e7d503e983de38f256a0d709",
+    "metaFileTimestamp": 1796684080,
+    "unityGUID": "f8f3df3f8ec30524b89b1890de96e337"
+}

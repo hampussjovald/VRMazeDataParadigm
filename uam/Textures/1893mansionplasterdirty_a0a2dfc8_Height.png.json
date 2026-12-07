@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/1893mansionplasterdirty_a0a2dfc8_Height.png",
+    "assetName": "Plastered Wall 2",
+    "assetId": "6b17245d844324c84af35290",
+    "datasetId": "f21a0ea2-8e9a-4b89-ba5a-8b7f59d89dd9",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "fdeb872e-8724-46f8-9081-41dff37710a7",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:52.4580000Z",
+    "timestamp": 1796684456,
+    "checksum": "b2f06437ace40b707ce3f7eb86b4b142",
+    "metaFileChecksum": "f3717e301cad6331cfbb775b0becec30",
+    "metaFileTimestamp": 1796684452,
+    "unityGUID": "23500d82cb2761c4db68c49e02795101"
+}

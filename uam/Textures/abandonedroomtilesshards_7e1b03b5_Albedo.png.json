@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/abandonedroomtilesshards_7e1b03b5_Albedo.png",
+    "assetName": "Broken Tiles",
+    "assetId": "6b172472e43e769fbf9a7be5",
+    "datasetId": "0805b414-7526-43ad-a212-afe95093a30e",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "451a2a81-46d0-46ad-89a0-91aeae281ac6",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:12.4810000Z",
+    "timestamp": 1796684216,
+    "checksum": "a9c064219621f97d51c67777cad2dcce",
+    "metaFileChecksum": "f5a7bc698205b8dc9b1d74d147fe6ed4",
+    "metaFileTimestamp": 1796684076,
+    "unityGUID": "d6308154e31964b4fab5d410dc72c056"
+}

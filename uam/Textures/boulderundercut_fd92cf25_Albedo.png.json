@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/boulderundercut_fd92cf25_Albedo.png",
+    "assetName": "Rough Rock",
+    "assetId": "6b17246540141bbb107df306",
+    "datasetId": "da35434b-0be1-4205-8e83-1ba131bcdd60",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "2e7b8141-b036-46ef-9ad0-6ed48c43ed2e",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.8410000Z",
+    "timestamp": 1796684410,
+    "checksum": "10d2cc0d236d25fc6c2b47b38d7af7f2",
+    "metaFileChecksum": "9d0c719608b35421cf05d7afdaef8fe0",
+    "metaFileTimestamp": 1796684253,
+    "unityGUID": "74e52456e5c61684f9481acd0fe87a5f"
+}

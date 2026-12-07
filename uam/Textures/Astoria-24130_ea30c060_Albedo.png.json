@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/Astoria-24130_ea30c060_Albedo.png",
+    "assetName": "Patterned Fabric 3",
+    "assetId": "6b17246a1270e8ea6637fe09",
+    "datasetId": "c848b2df-425f-4f06-8247-50bd19604983",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "5bf96c3c-85fd-485f-9b3f-c6d589dfa1da",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:04.3290000Z",
+    "timestamp": 1796684403,
+    "checksum": "a1a23be118102e285b92cbea8e1a29f8",
+    "metaFileChecksum": "28fe8963a56df31f5789ccf7c1fb6a2e",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "050b60106b906764eb4e83db37d441d9"
+}

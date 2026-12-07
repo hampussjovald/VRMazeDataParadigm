@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Tiretracks.mat",
+    "assetName": "Tiretracks",
+    "assetId": "6b172462e43e769fbf9a7a92",
+    "datasetId": "17125893-7d5c-4a9c-b7a9-df20578f7809",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "830f7d06-15d7-4cd3-9c1c-424b77fca825",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:56.4180000Z",
+    "timestamp": 1796684450,
+    "checksum": "d40b6afacde4641403bf03e04a6a4831",
+    "metaFileChecksum": "d4613031c8da464a51bc5c2a44aee593",
+    "metaFileTimestamp": 1796684450,
+    "unityGUID": "e602248e6d12f8c4aa1e786b9c9c0ce9"
+}

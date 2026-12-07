@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachstonesshells02_20368fe0_AO.png",
+    "assetName": "Beach Stones",
+    "assetId": "6b17247340141bbb107df456",
+    "datasetId": "09c782ef-e006-4950-9495-5bd48d241c57",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "a1b15655-c2e3-4615-8cfc-2875347bada8",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:13.4770000Z",
+    "timestamp": 1796684199,
+    "checksum": "49df321c6752e09a30ac99e096c74c97",
+    "metaFileChecksum": "8ab42ac7218c74d8d1310f26db07a711",
+    "metaFileTimestamp": 1796684077,
+    "unityGUID": "b0b31752b3152744ba93ad262e6174b7"
+}

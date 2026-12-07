@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brokendriveway_ed2a43f9_Height.tif",
+    "assetName": "Damaged Concrete",
+    "assetId": "6b17255140141bbb107df5c1",
+    "datasetId": "9d08328f-1af0-41b8-9308-d8a3684f94c4",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "5cfa9074-cee8-4320-a456-b3fb42ca5251",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:57.3100000Z",
+    "timestamp": 1796683895,
+    "checksum": "5a27f5045568ba3f534a9188b4afac89",
+    "metaFileChecksum": "ba6d8fe484d1695a3b83e8d34b563055",
+    "metaFileTimestamp": 1796682573,
+    "unityGUID": "18789e10f94ff7d43aae098b267414d9"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/Art-Sperrin_Col-B309_ecbcc497_Metallic.png",
+    "assetName": "Rough Leather 8",
+    "assetId": "6b172466844324c84af3534e",
+    "datasetId": "10b97b8e-a2f6-4685-9902-13312ab6ac09",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "0eaf895c-a37f-4e9a-8f71-0a51e83f4a8f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:01.3040000Z",
+    "timestamp": 1796684376,
+    "checksum": "451b37444e176fa997f20a447dadefca",
+    "metaFileChecksum": "f4599fc9fae5698b592480b0f07880a1",
+    "metaFileTimestamp": 1796684254,
+    "unityGUID": "ea995226a13bf464bbc575033841e2de"
+}

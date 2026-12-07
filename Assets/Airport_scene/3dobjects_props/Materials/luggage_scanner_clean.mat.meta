@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: acc75c095009d5a42a37aa45d9b1af37
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 2100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 56613
+  packageName: High Detail Airport - Full Version
+  packageVersion: 5.4
+  assetPath: Assets/Airport_scene/3dobjects_props/Materials/luggage_scanner_clean.mat
+  uploadId: 831884

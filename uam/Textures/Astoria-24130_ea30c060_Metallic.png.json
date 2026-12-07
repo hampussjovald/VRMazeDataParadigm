@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/Astoria-24130_ea30c060_Metallic.png",
+    "assetName": "Patterned Fabric 3",
+    "assetId": "6b17246a1270e8ea6637fe09",
+    "datasetId": "c848b2df-425f-4f06-8247-50bd19604983",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "5bf96c3c-85fd-485f-9b3f-c6d589dfa1da",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:04.3290000Z",
+    "timestamp": 1796684338,
+    "checksum": "77bc5e604a31741082df45f6b05cc40f",
+    "metaFileChecksum": "c9594e9f65a35f66cda2637b219e55c5",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "5cd0d21eb0b97584d95650d296e97ada"
+}

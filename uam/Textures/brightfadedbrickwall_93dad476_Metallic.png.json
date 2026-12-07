@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brightfadedbrickwall_93dad476_Metallic.png",
+    "assetName": "Worn Brick Wall",
+    "assetId": "6b1724601270e8ea6637fd16",
+    "datasetId": "f8ff3781-29c6-4920-801f-dd063196838d",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "ee6b7da8-31a1-42ad-b10a-e520e7d4b5a7",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:54.6380000Z",
+    "timestamp": 1796684493,
+    "checksum": "e0554658eb5c53ab2548452d6731d630",
+    "metaFileChecksum": "0b7a15aced1e8c954c42c04198c8bfce",
+    "metaFileTimestamp": 1796684452,
+    "unityGUID": "7fd9ddc35d5751e489c2dc759cc85a1b"
+}

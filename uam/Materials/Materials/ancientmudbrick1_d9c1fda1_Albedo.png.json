@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "ancientmudbrick1_d9c1fda1_Albedo.png",
+    "assetName": "Muddy Brick",
+    "assetId": "6b172537aa49174debf1ba05",
+    "datasetId": "4d4f5981-7da2-4ec2-8ccf-2b754b245a3c",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "87640b27-91f3-40af-8dd2-782c245eff9e",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:30.6780000Z",
+    "timestamp": 1796684046,
+    "checksum": "d76657cb94b261fa1e96bcf02ad944b5",
+    "metaFileChecksum": "24e3e3be3b5ca6937230b084b5a06b31",
+    "metaFileTimestamp": 1796682549,
+    "unityGUID": "e46ea33df14dd5c4a99d91200f655912"
+}

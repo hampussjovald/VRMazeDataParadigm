@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/ancientmudbrick1_d9c1fda1_Normal.png",
+    "assetName": "Muddy Brick 1",
+    "assetId": "6b17246c844324c84af353b5",
+    "datasetId": "cfc24cb2-10e2-480e-bc6e-e3c60fdf657e",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "564d9b3d-c337-4061-9c8f-0b0ba0a5ff3e",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:06.7060000Z",
+    "timestamp": 1796684441,
+    "checksum": "1e0a7dc4f02378a0aa2e12f1fab1bf3f",
+    "metaFileChecksum": "e0efd2c6d9e9d2bbde6168e835f8310a",
+    "metaFileTimestamp": 1796684253,
+    "unityGUID": "84212d8745d43a846b581d54193ed838"
+}

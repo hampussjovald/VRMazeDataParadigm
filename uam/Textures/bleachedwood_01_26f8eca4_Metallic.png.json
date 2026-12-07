@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bleachedwood_01_26f8eca4_Metallic.png",
+    "assetName": "Wooden Plank",
+    "assetId": "6b17245d844324c84af35288",
+    "datasetId": "a9840c9b-f277-4c6d-ae6e-ddc07ececdac",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "a85b443c-f9bc-44bf-ab49-1a97739f3eaf",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:52.2370000Z",
+    "timestamp": 1796684459,
+    "checksum": "d7e3cc581902674541246a5c7891b476",
+    "metaFileChecksum": "f31d478ac3aa2d869c6b51150c81e615",
+    "metaFileTimestamp": 1796684452,
+    "unityGUID": "c5646d4e16bbd5544b4b885470379863"
+}

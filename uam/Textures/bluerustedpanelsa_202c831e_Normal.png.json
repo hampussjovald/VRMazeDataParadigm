@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bluerustedpanelsa_202c831e_Normal.png",
+    "assetName": "Steel Panel 1",
+    "assetId": "6b172464844324c84af35310",
+    "datasetId": "8fbc6a2d-4fab-419d-9e12-ac24d0f7df28",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "4c086a10-ebef-4587-aeb9-3b659d77763b",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.6610000Z",
+    "timestamp": 1796684409,
+    "checksum": "611512aeae5844e15a9c4491277c40e8",
+    "metaFileChecksum": "b7ef1af3fe8d1f9ae73f10c998f41662",
+    "metaFileTimestamp": 1796684253,
+    "unityGUID": "a244dd120d59c9b479671a416406f904"
+}

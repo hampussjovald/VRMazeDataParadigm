@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beigebrickwalllightdirtb_6a07488e_AO.png",
+    "assetName": "Beige Brick Wall 1",
+    "assetId": "6b172473fd697ab47b30c1c9",
+    "datasetId": "326ddf05-f834-4af7-b5ff-4ac96fbf4ea9",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "04848d4f-fc27-4155-a382-f14efa49cb59",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:13.4900000Z",
+    "timestamp": 1796684144,
+    "checksum": "c666915535e6457d1070ff24478fb5bd",
+    "metaFileChecksum": "f1ecda4d51d3dcefa8d43505c66271f0",
+    "metaFileTimestamp": 1796684081,
+    "unityGUID": "6a6450f97aea47d4cad3373cd2440124"
+}

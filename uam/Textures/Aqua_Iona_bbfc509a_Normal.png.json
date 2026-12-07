@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/Aqua_Iona_bbfc509a_Normal.png",
+    "assetName": "Patterned Fabric 10",
+    "assetId": "6b17246b806b76f680d25a55",
+    "datasetId": "f89e0887-86fb-4870-8f82-24848e201fd0",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "989450b7-db88-4068-b89d-56169f6c876b",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:05.7120000Z",
+    "timestamp": 1796684413,
+    "checksum": "4fc7c9fb90d8af824aec9be2bb288f83",
+    "metaFileChecksum": "543e6cbc10dff0d47590162ce9802176",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "1ec322df2fa454e4c84ecaddd3fe4ac0"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/BF10041-755_b9eb9ec5_AO.png",
+    "assetName": "Patterned Fabric 9",
+    "assetId": "6b17246969606c5d1644c31e",
+    "datasetId": "4f52edf0-0a2e-4570-99ea-066e5c1729e3",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "c980021a-cd87-4109-89cd-47c18e85b880",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:03.4850000Z",
+    "timestamp": 1796684369,
+    "checksum": "d8b574b2e538ff27d4d642b247e50961",
+    "metaFileChecksum": "7718819d8910b85edd4923c117c5b6ff",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "f709465173ed0ca41a77700096e0b481"
+}

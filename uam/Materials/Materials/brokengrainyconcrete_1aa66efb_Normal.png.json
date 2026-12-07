@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brokengrainyconcrete_1aa66efb_Normal.png",
+    "assetName": "Concrete Ground",
+    "assetId": "6b1725518869c0eeefb311d0",
+    "datasetId": "8c46be1c-9abd-486f-afc6-ad70da0b7fbb",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "7fa97f3c-5452-498d-a9cd-f87a2881b655",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:56.6890000Z",
+    "timestamp": 1796684067,
+    "checksum": "b415a97f95d37bfa17e12c7ff6c08ad9",
+    "metaFileChecksum": "a3e01e2bf1e0f8c91f3677c4328a0c20",
+    "metaFileTimestamp": 1796682616,
+    "unityGUID": "fd89135d61eb2be43b2bb1eae77d006b"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/BF10391-4_568fe772_Albedo.png",
+    "assetName": "Patterned Fabric 6",
+    "assetId": "6b17245de43e769fbf9a7a2a",
+    "datasetId": "3391521a-565b-4f2c-90a8-b7930af79ce5",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "38133e44-23e6-4196-9670-57c92c00d192",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:52.3960000Z",
+    "timestamp": 1796684489,
+    "checksum": "84e2c0a50d8ca074960830bf2f38b520",
+    "metaFileChecksum": "ecd212c5565552e4758a3cfe13541b6a",
+    "metaFileTimestamp": 1796684451,
+    "unityGUID": "01c36dccc4bdbed40bd9c41a67562533"
+}

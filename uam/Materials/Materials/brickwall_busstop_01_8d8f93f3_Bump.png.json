@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brickwall_busstop_01_8d8f93f3_Bump.png",
+    "assetName": "Brick Wall",
+    "assetId": "6b17253aaa49174debf1ba30",
+    "datasetId": "60a49089-8b9e-4880-96e0-b1a6c17ff83a",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "71f07d44-d18d-4012-ac82-08af7e3e7cf4",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:32.7770000Z",
+    "timestamp": 1796684030,
+    "checksum": "57eb3c1999be8bbdbdfeb759c7b209f7",
+    "metaFileChecksum": "f8cd5843e15db3734692273fbc116f43",
+    "metaFileTimestamp": 1796683038,
+    "unityGUID": "efb6760a836ddd341b2126979d5d1711"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brokenasphaltleaves_296983e0_Metallic.png",
+    "assetName": "Leafy Asphalt",
+    "assetId": "6b17246e806b76f680d25aa3",
+    "datasetId": "a6da84f6-54d5-4b41-9856-005732374175",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "9e5bdfb4-a3f2-4f31-a077-7e2eb3c84aeb",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:08.0740000Z",
+    "timestamp": 1796684357,
+    "checksum": "0065229fa62d93935fd27beee78d62da",
+    "metaFileChecksum": "2f2684ef08790851a5dc727e65ccb292",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "295f85aa5f82c434e914c14358364d48"
+}

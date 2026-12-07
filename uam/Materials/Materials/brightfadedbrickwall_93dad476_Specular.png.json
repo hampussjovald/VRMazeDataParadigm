@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brightfadedbrickwall_93dad476_Specular.png",
+    "assetName": "Worn Brick Wall",
+    "assetId": "6b17253769606c5d1644c528",
+    "datasetId": "86b71937-aef0-403f-9caf-a4ddd9a9134d",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "d974d597-49ce-4aa4-aea2-f075e1e2ccf6",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:30.7530000Z",
+    "timestamp": 1796684127,
+    "checksum": "9ca5e88a540e5d0809c44a166b9914f0",
+    "metaFileChecksum": "3a3a4b6cb596e0cf5e8fa1407b2ee306",
+    "metaFileTimestamp": 1796682536,
+    "unityGUID": "e2b2669955c7a874a915bc2bf8cc8acb"
+}

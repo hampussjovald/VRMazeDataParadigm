@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/abandstoneroad_e8055bb5_Metallic.png",
+    "assetName": "Stoney Road",
+    "assetId": "6b172462aa49174debf1b791",
+    "datasetId": "4464321a-cfc4-4362-9df0-9e9e286a8337",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "3ed919e4-6f85-49b8-a60a-9a5f07efe3b4",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:56.5650000Z",
+    "timestamp": 1796684395,
+    "checksum": "f9e049213fb2957646bfe33a87c66b27",
+    "metaFileChecksum": "3b7417419738e1eb0df78d08c5bbeabd",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "282605a95ef9b3a47b6c1105438470e4"
+}

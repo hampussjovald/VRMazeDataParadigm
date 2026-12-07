@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 160b925d54bf68244888601bc5b88c05
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 56613
+  packageName: High Detail Airport - Full Version
+  packageVersion: 5.4
+  assetPath: Assets/Airport_scene/Prefabs/Colmeshes/colmesh_passagiermaschine_a320.prefab
+  uploadId: 831884

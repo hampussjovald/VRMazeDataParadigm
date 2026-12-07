@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brightconcreteparking_e6057e5e_Albedo.png",
+    "assetName": "Worn Concrete Floor",
+    "assetId": "6b1725518869c0eeefb311cf",
+    "datasetId": "20df0c30-fb7c-42d8-8912-5c46e2313a89",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "74456249-a52e-4cc4-b90b-877a6454b53b",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:56.8710000Z",
+    "timestamp": 1796684175,
+    "checksum": "68efe07e9c4295bc6c34a98d5d385c98",
+    "metaFileChecksum": "e9e6898aafd4fda98141e6301abaa780",
+    "metaFileTimestamp": 1796682606,
+    "unityGUID": "aca9b75410ec5f8418d83ef3e07d7258"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/backyardpebbles_4de06f34_Albedo.png",
+    "assetName": "Stone Ground 2",
+    "assetId": "6b172462e43e769fbf9a7aa9",
+    "datasetId": "21e0232b-af64-4e92-81c4-f223c66de1dc",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "92a65dd1-26c8-42b2-98a8-ce4000fd948c",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:57.0640000Z",
+    "timestamp": 1796684449,
+    "checksum": "98880b4e9b919beee44f18137a819f5d",
+    "metaFileChecksum": "417162252a70c35957c3bf858c18b8a6",
+    "metaFileTimestamp": 1796684253,
+    "unityGUID": "b77ec5e4fcfb41c49b5e77935cd2ccca"
+}

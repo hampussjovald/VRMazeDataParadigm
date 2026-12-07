@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bridgepillarcastconcreted_db042d85_Height.png",
+    "assetName": "Cast in Situ Concrete 2",
+    "assetId": "6b172470806b76f680d25add",
+    "datasetId": "8fda50de-7cdf-4552-bedb-0db70a091dc2",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "d3ad7d23-e9ee-4d9f-bdb8-bbf6b09bb80b",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:10.8040000Z",
+    "timestamp": 1796684116,
+    "checksum": "86643f951d78b6a53b6b436bc3942f70",
+    "metaFileChecksum": "085f1ba1aeb3d4862487079006099516",
+    "metaFileTimestamp": 1796684078,
+    "unityGUID": "15fd856d2003a5041914dc964748e729"
+}

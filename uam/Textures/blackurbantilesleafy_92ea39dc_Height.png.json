@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/blackurbantilesleafy_92ea39dc_Height.png",
+    "assetName": "Concrete Brick",
+    "assetId": "6b172470392b7c901e70574f",
+    "datasetId": "b5a4f4e6-d9ba-4e9b-940f-eaeb42c9ea8c",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "096aae59-50b7-4cf2-ba33-f1b78db1915f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:10.5710000Z",
+    "timestamp": 1796684151,
+    "checksum": "ee527e9be5c4665215aeb4b97c07a024",
+    "metaFileChecksum": "be672da2950e600553f43054ff15cdda",
+    "metaFileTimestamp": 1796684077,
+    "unityGUID": "bd0a2a076790c8544a2a3666172d2d0c"
+}

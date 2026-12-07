@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/1893mansionfleshyfloor_311fc17e_AO.png",
+    "assetName": "Wooden Planks 5",
+    "assetId": "6b17246040141bbb107df293",
+    "datasetId": "faa88bd9-d673-4c6a-a2cd-2a4c8cebb586",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "acd6e9f8-bcb7-4ef0-a720-e497eedc4156",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:54.1410000Z",
+    "timestamp": 1796684460,
+    "checksum": "bc3f23697279137d282587fdd039e4af",
+    "metaFileChecksum": "0827c2b24fbcdb04d515345aee2cb894",
+    "metaFileTimestamp": 1796684452,
+    "unityGUID": "1d067dcc622f3584ebc7318c43673f3e"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/asphaltdrydirt_f837f339_Height.png",
+    "assetName": "Dirty Worn Asphalt",
+    "assetId": "6b17246e40141bbb107df3d4",
+    "datasetId": "24ac2b29-7d6b-440a-9ff1-a077dd0eebb4",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "32c8d1d2-8913-45ec-8811-f70ff56ae50e",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:08.4850000Z",
+    "timestamp": 1796684326,
+    "checksum": "d18a69d8eac2bb4cb897e293bb72e311",
+    "metaFileChecksum": "1fbe0141716ca619c752f7c737eada48",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "d95ef730eb7fe97438132b9b52d08e0c"
+}

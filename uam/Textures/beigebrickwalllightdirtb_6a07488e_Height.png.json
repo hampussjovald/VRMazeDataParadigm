@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beigebrickwalllightdirtb_6a07488e_Height.png",
+    "assetName": "Beige Brick Wall 1",
+    "assetId": "6b172473fd697ab47b30c1c9",
+    "datasetId": "326ddf05-f834-4af7-b5ff-4ac96fbf4ea9",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "04848d4f-fc27-4155-a382-f14efa49cb59",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:13.4900000Z",
+    "timestamp": 1796684167,
+    "checksum": "3d8b5fe4bfeef16cb19ff386c042f332",
+    "metaFileChecksum": "0e47e50469d7ab237819749cd0dea0bc",
+    "metaFileTimestamp": 1796684082,
+    "unityGUID": "944b0ac1e2065ed4da537820605c4c86"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brokenasphaltleaves_296983e0_Normal.png",
+    "assetName": "Leafy Asphalt",
+    "assetId": "6b1725266e0a5369da82a0f2",
+    "datasetId": "c0c14029-78bb-4192-a0f4-2453cb5c4a68",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "06b19339-d958-4bbe-af80-08359894019d",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:13.1080000Z",
+    "timestamp": 1796684062,
+    "checksum": "0d76b5b9721bab7f5bbfc5aeb7e8712b",
+    "metaFileChecksum": "f324312545d3daec7ed9e53ebbfdbeac",
+    "metaFileTimestamp": 1796682613,
+    "unityGUID": "bd2926171f11e594a92c85e36a1c64d3"
+}

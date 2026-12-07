@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "beachstonesshells01_c52a0205_Specular.png",
+    "assetName": "Shingle Beach",
+    "assetId": "6b172567256d3fd8d0a88a37",
+    "datasetId": "d2c9f163-b36a-4ef9-868d-8fa87de20388",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "8b0a25e4-e9ac-4763-93f0-f5a56ca434e1",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:30:18.6950000Z",
+    "timestamp": 1796684148,
+    "checksum": "8487ffccf6c3239ce0fca2629daf474e",
+    "metaFileChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+    "metaFileTimestamp": 1796682627,
+    "unityGUID": "6847ab09e33ea484ebd8d26ed74d5cf2"
+}

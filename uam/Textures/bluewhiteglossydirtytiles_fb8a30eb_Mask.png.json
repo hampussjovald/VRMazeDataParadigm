@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bluewhiteglossydirtytiles_fb8a30eb_Mask.png",
+    "assetName": "Tiled Floor (HDRP)",
+    "assetId": "6b17248740141bbb107df491",
+    "datasetId": "906b180b-4473-4d5d-9805-005f8b4faf56",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "191bcdaa-8622-4e7e-ac3a-1eecc70f47b2",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:33.4230000Z",
+    "timestamp": 1796684401,
+    "checksum": "2f7e73dfeed46b4eeed8183ade855ac7",
+    "metaFileChecksum": "b39abc8b2f0837106f0febbe495501c1",
+    "metaFileTimestamp": 1796684253,
+    "unityGUID": "04be844af8d202840a3aaa0d6129b4be"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "asphaltfoundationdirta_63f99e2c_Bump.png",
+    "assetName": "Asphalt",
+    "assetId": "6b172526e43e769fbf9a7d29",
+    "datasetId": "c35d8440-ae25-4eaf-bb3a-8aadfb754fb5",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "3dee4941-11cc-47d2-8845-82348e6289b7",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:13.3500000Z",
+    "timestamp": 1796684034,
+    "checksum": "11700b18b1d2c311d2e2371b65991dc5",
+    "metaFileChecksum": "2a04a62bc8a782f04e98f688b63221a4",
+    "metaFileTimestamp": 1796682592,
+    "unityGUID": "1b9a9600e1773c648996d08fadaeeed5"
+}

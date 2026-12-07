@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/ancientmudbrick2_1ea0d332_Albedo.png",
+    "assetName": "Muddy Brick 2",
+    "assetId": "6b17246caa49174debf1b85b",
+    "datasetId": "1605c362-cd10-4d7b-8397-0ab9ffd62863",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "2d9398a7-035a-4687-aa83-05511332cdb4",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:05.9130000Z",
+    "timestamp": 1796684409,
+    "checksum": "f4bf2bc1235f026354e0c9571ae8d26e",
+    "metaFileChecksum": "25667bb5ad62bded264553ab76fbc082",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "646d213364f201d48959c82e939f5bdc"
+}

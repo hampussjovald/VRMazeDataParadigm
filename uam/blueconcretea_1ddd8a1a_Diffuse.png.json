@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "blueconcretea_1ddd8a1a_Diffuse.png",
+    "assetName": "Blue concrete",
+    "assetId": "6b1725518869c0eeefb311d3",
+    "datasetId": "18759938-c0ea-47e2-9e02-f6e0ed7e19c7",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "b7885f5a-5a47-49ca-8c63-aa31eddcc8cc",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:56.9860000Z",
+    "timestamp": 1796684075,
+    "checksum": "f3c40dfff0347f7f718adaec5633d037",
+    "metaFileChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+    "metaFileTimestamp": 1796682624,
+    "unityGUID": "66105be8f62c544419b9467f74c6a3a4"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brickplasterb_bae32243_Roughness.png",
+    "assetName": "Brick Wall",
+    "assetId": "6b1725371270e8ea6638000e",
+    "datasetId": "21b9a241-88b5-468a-978e-ea97edbaf987",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "24205d33-968a-45d1-a211-499e28828ed0",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:30.6320000Z",
+    "timestamp": 1796684019,
+    "checksum": "a33e8ba38c46b0546f27ad0532569916",
+    "metaFileChecksum": "98173d9b8cf4be2b62fb1a1bc6a8f553",
+    "metaFileTimestamp": 1796682539,
+    "unityGUID": "6357e3f79b0568b41a7667bb68b6effd"
+}

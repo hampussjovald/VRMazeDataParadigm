@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachstonesshells01_c52a0205_Albedo.png",
+    "assetName": "Shingle Beach",
+    "assetId": "6b172465e43e769fbf9a7ad0",
+    "datasetId": "d71bd163-de0e-4d01-bad4-194d6add7602",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "55a3ec8f-dbf4-4735-a993-53aba7ded135",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.6860000Z",
+    "timestamp": 1796684450,
+    "checksum": "66625cbb1708261909d1be2afd01b60d",
+    "metaFileChecksum": "475ba24c626b8b15019cb3f4c76cb3e3",
+    "metaFileTimestamp": 1796684253,
+    "unityGUID": "52eee56998641d3428dd0ba959577c53"
+}

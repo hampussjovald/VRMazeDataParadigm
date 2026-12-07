@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachmixedgravelground01_07d230db_Mask.png",
+    "assetName": "Stone Ground 1 (HDRP)",
+    "assetId": "6b17248c392b7c901e705822",
+    "datasetId": "6479b2c3-5aaa-4711-bc6a-185dc324c383",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "81ee48b0-8841-4bbc-ba96-9855c8788d51",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:38.3050000Z",
+    "timestamp": 1796684248,
+    "checksum": "0589436f1ba2f22ad6f037efe1bfdf12",
+    "metaFileChecksum": "3d066706b3e1fac4013e75f77ac26640",
+    "metaFileTimestamp": 1796684078,
+    "unityGUID": "9fd495b1f4a9cdc4db6e57082d585e77"
+}

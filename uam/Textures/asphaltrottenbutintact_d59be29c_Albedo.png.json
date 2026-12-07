@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/asphaltrottenbutintact_d59be29c_Albedo.png",
+    "assetName": "Asphalt 1",
+    "assetId": "6b172474806b76f680d25b31",
+    "datasetId": "103f9138-5a5d-4f27-b48a-f984b9c831bc",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "b86e10b9-8f8c-4882-9abd-ce0c3b178a9d",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:14.6800000Z",
+    "timestamp": 1796684204,
+    "checksum": "23ca0539982ff0f3ac8bf20e648c055d",
+    "metaFileChecksum": "b7c85ca98126cd34cc2f87109fe85284",
+    "metaFileTimestamp": 1796684082,
+    "unityGUID": "8812fbdba1f0b2149b12446136994258"
+}

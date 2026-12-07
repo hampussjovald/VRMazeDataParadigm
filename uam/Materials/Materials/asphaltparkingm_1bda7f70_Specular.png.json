@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "asphaltparkingm_1bda7f70_Specular.png",
+    "assetName": "Cracked Asphalt",
+    "assetId": "6b1725266e0a5369da82a0f4",
+    "datasetId": "2fbf2df4-9604-4295-9759-fea9db4feabe",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "aa240ee2-d896-4c82-8bc1-668ed010c5d1",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:13.1590000Z",
+    "timestamp": 1796683947,
+    "checksum": "ce51bf7848b347227d1e74ce8745ee65",
+    "metaFileChecksum": "9af9c0cb80abb09d973347d9e3854632",
+    "metaFileTimestamp": 1796682607,
+    "unityGUID": "ccace0eb8a60d1045b1e19b91ab4cbba"
+}

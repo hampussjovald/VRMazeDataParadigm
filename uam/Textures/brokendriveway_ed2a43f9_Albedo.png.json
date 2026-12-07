@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brokendriveway_ed2a43f9_Albedo.png",
+    "assetName": "Damaged Concrete",
+    "assetId": "6b17245d404d33f38a6fd121",
+    "datasetId": "984cfcb3-7478-4d3d-83cf-c1ada38a2874",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "296fcd5f-84c2-4ddf-8c18-b6ac61b11d15",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:52.5560000Z",
+    "timestamp": 1796684509,
+    "checksum": "82d41949ae38242b5c19081b22583d1d",
+    "metaFileChecksum": "eb00b5a62a9f04ba6dbff34d0d0d8186",
+    "metaFileTimestamp": 1796684451,
+    "unityGUID": "7596464334c76e541882456c73c009f8"
+}

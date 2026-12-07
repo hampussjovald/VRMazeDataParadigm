@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "bloodboulder_73ee7cbe_Height.tif",
+    "assetName": "Red boulder",
+    "assetId": "6b1725d5806b76f680d25d37",
+    "datasetId": "a0b2e69c-8fcb-42c1-ba3b-452721cbaafb",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "3bca77c0-4c0a-48fc-82d1-e11211326d51",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:32:07.9680000Z",
+    "timestamp": 1796683868,
+    "checksum": "cadc873dcd624ae9fb784f13866231ce",
+    "metaFileChecksum": "3b62c5978d09f9cf16b824dbc47f3b01",
+    "metaFileTimestamp": 1796682543,
+    "unityGUID": "d33940376c3ef8343a1c33bdb0c84f6b"
+}

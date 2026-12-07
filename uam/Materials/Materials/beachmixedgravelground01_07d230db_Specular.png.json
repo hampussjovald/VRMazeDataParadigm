@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "beachmixedgravelground01_07d230db_Specular.png",
+    "assetName": "Stone Ground",
+    "assetId": "6b172567fd697ab47b30c33e",
+    "datasetId": "c90f7cac-63ba-4b89-95f2-ba2d6586325b",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "cc7c3fcb-1474-4b3e-bde3-e022f12190a6",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:30:18.6350000Z",
+    "timestamp": 1796684168,
+    "checksum": "03bed2f56651e1e3b72c8fc6b9c92f8d",
+    "metaFileChecksum": "944b941bc1d62d80b334badaafe1e20c",
+    "metaFileTimestamp": 1796682522,
+    "unityGUID": "e09773a76b863894095dd6b5a64b4498"
+}

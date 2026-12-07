@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/abandonedroomtilesshards_7e1b03b5_Height.png",
+    "assetName": "Broken Tiles",
+    "assetId": "6b172472e43e769fbf9a7be5",
+    "datasetId": "0805b414-7526-43ad-a212-afe95093a30e",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "451a2a81-46d0-46ad-89a0-91aeae281ac6",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:12.4810000Z",
+    "timestamp": 1796684170,
+    "checksum": "c36caab353d9de897b6d4b975cc0737a",
+    "metaFileChecksum": "510b3cf3acf718d5670f2fb01e6e3faa",
+    "metaFileTimestamp": 1796684076,
+    "unityGUID": "f9b469191147ff643bc964e023577c7e"
+}

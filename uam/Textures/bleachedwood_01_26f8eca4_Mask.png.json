@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bleachedwood_01_26f8eca4_Mask.png",
+    "assetName": "Wooden Plank (HDRP)",
+    "assetId": "6b1724891270e8ea6637ff1c",
+    "datasetId": "59895e50-2a61-403d-8cea-bcb17e40ceb1",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "344b0168-8425-4e9d-bd67-269166449d1c",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:35.8640000Z",
+    "timestamp": 1796684483,
+    "checksum": "f855c232963aaf4e7bbd6c0eb39d7aa7",
+    "metaFileChecksum": "c0937c1bf23b71060a9fdaa545dcda3c",
+    "metaFileTimestamp": 1796684452,
+    "unityGUID": "62c7bdca7e86cff4abd37a4762ecd6c5"
+}

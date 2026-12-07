@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/alienclifftwo_c789d813_Metallic.png",
+    "assetName": "Sandstone Cliff 2",
+    "assetId": "6b172465392b7c901e70563d",
+    "datasetId": "069cc1c2-9f92-46df-9d58-5c3346ac62b1",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "60f6d365-28fc-4639-bb7f-3b000b9511ba",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:59.0320000Z",
+    "timestamp": 1796684439,
+    "checksum": "461f10d3de50511fd866e325aa98ddea",
+    "metaFileChecksum": "21540437bd64fad79d75cf651de2a4e5",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "699d6b6b87b117e43a40e73b1f6753d7"
+}

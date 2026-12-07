@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: bf6ab30ba898c8846bcafd747d0bd77c
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 56613
+  packageName: High Detail Airport - Full Version
+  packageVersion: 5.4
+  assetPath: Assets/Airport_scene/Scripts/FlapboardControl.cs
+  uploadId: 831884

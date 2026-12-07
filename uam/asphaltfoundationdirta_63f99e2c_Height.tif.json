@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "asphaltfoundationdirta_63f99e2c_Height.tif",
+    "assetName": "Asphalt",
+    "assetId": "6b172526e43e769fbf9a7d29",
+    "datasetId": "c35d8440-ae25-4eaf-bb3a-8aadfb754fb5",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "3dee4941-11cc-47d2-8845-82348e6289b7",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:13.3500000Z",
+    "timestamp": 1796683994,
+    "checksum": "ccc69f55bdd28ec641bb715895c3ed7c",
+    "metaFileChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+    "metaFileTimestamp": 1796682624,
+    "unityGUID": "67439f592d16b6e4b8698a9d251e443d"
+}

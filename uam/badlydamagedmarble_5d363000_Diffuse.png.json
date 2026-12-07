@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "badlydamagedmarble_5d363000_Diffuse.png",
+    "assetName": "Damaged Tile Floor",
+    "assetId": "6b1725f9d344cff68ba25ba5",
+    "datasetId": "0affca4d-1a05-42fe-99e1-bc0c30aeaeee",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "cc0998db-371e-4e3d-a5ac-c7c811701af1",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:32:43.3910000Z",
+    "timestamp": 1796684056,
+    "checksum": "66fe9747468efa85e70391e9f807a32b",
+    "metaFileChecksum": "d41d8cd98f00b204e9800998ecf8427e",
+    "metaFileTimestamp": 1796682631,
+    "unityGUID": "7f40e4a9978e0c349a7561f58ae65a37"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brightcleansidewalkconcrete_a4e1bba0_Albedo.png",
+    "assetName": "Concrete Sidewalk",
+    "assetId": "6b17246faa49174debf1b89b",
+    "datasetId": "c91cfe35-19c2-473e-b5f1-2a75306eac7c",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "7cc9a4f6-636b-468f-8247-99e65cb7fd0f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:09.6520000Z",
+    "timestamp": 1796684438,
+    "checksum": "7c622674a538d8bc2dfe7c64f0bed252",
+    "metaFileChecksum": "1f059c396a301256ea7db5f83b8de8b2",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "613f3daadecaec34886d7d1112be0bc4"
+}

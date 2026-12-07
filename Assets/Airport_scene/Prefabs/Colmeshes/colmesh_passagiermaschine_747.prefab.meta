@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 43e1c065ab7087a4eb7a9e93cae43dce
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 56613
+  packageName: High Detail Airport - Full Version
+  packageVersion: 5.4
+  assetPath: Assets/Airport_scene/Prefabs/Colmeshes/colmesh_passagiermaschine_747.prefab
+  uploadId: 831884

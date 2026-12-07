@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/bleachedwood_01_26f8eca4_Height.png",
+    "assetName": "Wooden Plank",
+    "assetId": "6b17245d844324c84af35288",
+    "datasetId": "a9840c9b-f277-4c6d-ae6e-ddc07ececdac",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "a85b443c-f9bc-44bf-ab49-1a97739f3eaf",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:52.2370000Z",
+    "timestamp": 1796684453,
+    "checksum": "c3346d148ef959d7b1e744011ffb661f",
+    "metaFileChecksum": "93ce0c81a649403ef45ab91066891ac4",
+    "metaFileTimestamp": 1796684451,
+    "unityGUID": "576f5b7886ace8840a9169cda2bb769c"
+}

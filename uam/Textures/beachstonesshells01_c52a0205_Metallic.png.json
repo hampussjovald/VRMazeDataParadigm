@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachstonesshells01_c52a0205_Metallic.png",
+    "assetName": "Shingle Beach",
+    "assetId": "6b172465e43e769fbf9a7ad0",
+    "datasetId": "d71bd163-de0e-4d01-bad4-194d6add7602",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "55a3ec8f-dbf4-4735-a993-53aba7ded135",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.6860000Z",
+    "timestamp": 1796684394,
+    "checksum": "b6874bd73bd6591ef7df39eda71b48d1",
+    "metaFileChecksum": "b09a76b4a4a8919b247621db0d8b7623",
+    "metaFileTimestamp": 1796684253,
+    "unityGUID": "089f7c79cce2066409b857a77814ad09"
+}

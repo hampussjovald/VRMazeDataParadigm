@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: deba9ffadebf03548bed59aec79bce58
+MonoImporter:
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 56613
+  packageName: High Detail Airport - Full Version
+  packageVersion: 5.4
+  assetPath: Assets/Airport_scene/Scripts/Flare_01.cs
+  uploadId: 831884

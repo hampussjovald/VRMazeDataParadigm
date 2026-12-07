@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brightdirtysidewalk_ff7219e3_Metallic.png",
+    "assetName": "Dirty Sidewalk",
+    "assetId": "6b17246e40141bbb107df3d8",
+    "datasetId": "6b853cb8-9808-4b42-9e46-dfba4b3c9a0f",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "32083b63-afe8-4122-a0a5-6415019912f3",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:08.4210000Z",
+    "timestamp": 1796684363,
+    "checksum": "01cfe327a9be6bd63f0976777db01810",
+    "metaFileChecksum": "8642c290f8c9f7ba9474042f5ed2cea4",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "37002025ae30e6842b4035a81735ffbd"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/Bermuda-95090_c4a68f21_AO.png",
+    "assetName": "Wool Fabric",
+    "assetId": "6b172460392b7c901e7055d0",
+    "datasetId": "41a241f7-3291-47fd-976b-9cf783bed522",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "245878f9-7c18-4f6b-8869-37afaae8cc59",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:54.4660000Z",
+    "timestamp": 1796684480,
+    "checksum": "ce74a9bfe401a08c1a6351133c6a2495",
+    "metaFileChecksum": "23dfbd79a69255ce42d65bb586872227",
+    "metaFileTimestamp": 1796684450,
+    "unityGUID": "ea976fed00f08724b8a13b12bcee6ed4"
+}

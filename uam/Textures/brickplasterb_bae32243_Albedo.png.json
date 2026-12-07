@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brickplasterb_bae32243_Albedo.png",
+    "assetName": "Brick Wall 2",
+    "assetId": "6b172472392b7c901e705780",
+    "datasetId": "775b91e2-7579-4872-ba43-b6a7cd5b7551",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "e6cbc344-aa99-4e25-885d-ef82d872ed35",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:12.6840000Z",
+    "timestamp": 1796684215,
+    "checksum": "3aa3fb5e252c50ef0639a9c5d121a038",
+    "metaFileChecksum": "eee9a407fd81a1f8002d72fc09827012",
+    "metaFileTimestamp": 1796684077,
+    "unityGUID": "c4e45d311944d034aa4cb2e50d1bd883"
+}

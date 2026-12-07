@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/abandonedroomtilesshards_7e1b03b5_Metallic.png",
+    "assetName": "Broken Tiles",
+    "assetId": "6b172472e43e769fbf9a7be5",
+    "datasetId": "0805b414-7526-43ad-a212-afe95093a30e",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "451a2a81-46d0-46ad-89a0-91aeae281ac6",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:12.4810000Z",
+    "timestamp": 1796684181,
+    "checksum": "6cdb03563c64ee6b53452d8238e5e0ba",
+    "metaFileChecksum": "dfcf4b1b54c4f71f530fee74cdd1be60",
+    "metaFileTimestamp": 1796684076,
+    "unityGUID": "767c992ebabd36c459bc313d4e85946c"
+}

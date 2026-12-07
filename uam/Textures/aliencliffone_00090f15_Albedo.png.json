@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/aliencliffone_00090f15_Albedo.png",
+    "assetName": "Sandstone Cliff 1",
+    "assetId": "6b172465e43e769fbf9a7aea",
+    "datasetId": "475b75b8-b1e6-4f1a-9eb1-a070b49b75b2",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "07df0e7c-2ddc-451e-b77a-daffae2714b0",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:00.3810000Z",
+    "timestamp": 1796684449,
+    "checksum": "4d374f84dd13b5c4ef878fe024f3551c",
+    "metaFileChecksum": "ce6094f56f42f58c836aa05d4ff81e4c",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "516f0a5139e9b9a4a9be2ee86cebae66"
+}

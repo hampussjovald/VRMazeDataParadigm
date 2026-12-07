@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/blueconcreteb_bc69c25d_Height.png",
+    "assetName": "Blue concrete 1",
+    "assetId": "6b17247340141bbb107df447",
+    "datasetId": "83f01504-8959-4558-a9c5-4d51edd6155e",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "e9239d31-200a-416c-9b84-200a785db633",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:13.4840000Z",
+    "timestamp": 1796684189,
+    "checksum": "61b60f969612be0232697fb536888572",
+    "metaFileChecksum": "32fdda4d1f9a4075352847e93e97fdfc",
+    "metaFileTimestamp": 1796684079,
+    "unityGUID": "2329932d3d5c4e24f8ec0df27096c1ba"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/blackshreddedrubberflooringd_e82ca13f_Height.png",
+    "assetName": "Shredded Rubber Floor",
+    "assetId": "6b172465844324c84af35316",
+    "datasetId": "534d6a18-e071-478f-b286-3ee3a06c86be",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "af7e3f9e-8feb-40fc-aaaa-0c396d64c2c1",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.4120000Z",
+    "timestamp": 1796684398,
+    "checksum": "37e1752ca0638569f1324df7eeb79254",
+    "metaFileChecksum": "960b7e99ec26386714465b3b4c102cce",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "367b5930901cf7941a76884dd138d192"
+}

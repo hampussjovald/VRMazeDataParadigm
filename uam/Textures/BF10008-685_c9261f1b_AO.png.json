@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/BF10008-685_c9261f1b_AO.png",
+    "assetName": "Patterned Fabric 7",
+    "assetId": "6b17246940141bbb107df36d",
+    "datasetId": "74e58512-2365-44f5-8ece-3a13af32f830",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "5c9401fc-bd54-49e8-a405-edd24467bc22",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:03.7110000Z",
+    "timestamp": 1796684387,
+    "checksum": "3e7a9411817aacd73bf6dd04841a5a76",
+    "metaFileChecksum": "5148239c5fadb4db273cb8cc0f84d3e8",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "fac72f41c8c13a24783ed0939feed365"
+}

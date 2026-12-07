@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "backyardpebbles_4de06f34_Glossiness.png",
+    "assetName": "Stone Ground",
+    "assetId": "6b1725678869c0eeefb3122d",
+    "datasetId": "462e34d6-acaf-4234-aaeb-b92d1398fc10",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "67ba71ce-ed08-4878-b4de-ffa0b5228a1f",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:30:18.7740000Z",
+    "timestamp": 1796684218,
+    "checksum": "5767474d59cb998cf6e1f9c3c35037a9",
+    "metaFileChecksum": "789a66bf3e1e538e12ced6b510109a89",
+    "metaFileTimestamp": 1796682541,
+    "unityGUID": "a3b5c0c3d5419f6459cb5bf0c6ab6a51"
+}

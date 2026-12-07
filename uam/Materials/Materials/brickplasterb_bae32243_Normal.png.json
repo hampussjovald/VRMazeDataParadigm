@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "brickplasterb_bae32243_Normal.png",
+    "assetName": "Brick Wall",
+    "assetId": "6b1725371270e8ea6638000e",
+    "datasetId": "21b9a241-88b5-468a-978e-ea97edbaf987",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "24205d33-968a-45d1-a211-499e28828ed0",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:30.6320000Z",
+    "timestamp": 1796684069,
+    "checksum": "12812c86f7a7548bc0b24d54ddd7553e",
+    "metaFileChecksum": "fd22c1aae40e441f952d9139fdfa103d",
+    "metaFileTimestamp": 1796682601,
+    "unityGUID": "fb73fa8f1f3067547ada187f76814f80"
+}

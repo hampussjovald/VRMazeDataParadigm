@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/boulderundercut_fd92cf25_AO.png",
+    "assetName": "Rough Rock",
+    "assetId": "6b17246540141bbb107df306",
+    "datasetId": "da35434b-0be1-4205-8e83-1ba131bcdd60",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "2e7b8141-b036-46ef-9ad0-6ed48c43ed2e",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:58.8410000Z",
+    "timestamp": 1796684400,
+    "checksum": "0dd26bd58ab18b72bc186fdf9b0cd615",
+    "metaFileChecksum": "b566be5ed36a50925b6d3c2462f242b9",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "01e743915a49d834b84d4a4d644a95b7"
+}

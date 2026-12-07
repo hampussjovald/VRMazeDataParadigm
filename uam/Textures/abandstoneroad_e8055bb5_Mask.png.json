@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/abandstoneroad_e8055bb5_Mask.png",
+    "assetName": "Stoney Road (HDRP)",
+    "assetId": "6b1724871270e8ea6637fee4",
+    "datasetId": "134d694f-0dd9-484f-8d89-95558daf705b",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "913133c6-abe6-4223-a8b5-7dda4d3e0612",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:33.3160000Z",
+    "timestamp": 1796684434,
+    "checksum": "487b35e0b6d6cec425ebde9f94298240",
+    "metaFileChecksum": "f8da2d98b736fa8d63e3ecc49da106ce",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "b3e716e8dbd0ed5409bb532fd1a81994"
+}

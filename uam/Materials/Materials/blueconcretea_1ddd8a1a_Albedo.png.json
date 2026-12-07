@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "blueconcretea_1ddd8a1a_Albedo.png",
+    "assetName": "Blue concrete",
+    "assetId": "6b1725518869c0eeefb311d3",
+    "datasetId": "18759938-c0ea-47e2-9e02-f6e0ed7e19c7",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "b7885f5a-5a47-49ca-8c63-aa31eddcc8cc",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:29:56.9860000Z",
+    "timestamp": 1796684072,
+    "checksum": "f3c40dfff0347f7f718adaec5633d037",
+    "metaFileChecksum": "6db1c611596e0eb2553f907e6e29119b",
+    "metaFileTimestamp": 1796682542,
+    "unityGUID": "c3904b6b24ee50b4b806af8424b6eff3"
+}

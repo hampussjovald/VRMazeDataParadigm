@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachfinegravelground01_b0057772_AO.png",
+    "assetName": "Beach Sand",
+    "assetId": "6b17247440141bbb107df464",
+    "datasetId": "de84926e-8442-4834-81c1-b69a324bb977",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "1d283cb4-172a-49ba-af25-d5f519e1d2f8",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:14.0170000Z",
+    "timestamp": 1796684206,
+    "checksum": "cadf4cb9a3435da1ea8f52f9ae5404dd",
+    "metaFileChecksum": "b449533c1058deace73678ccce54eacf",
+    "metaFileTimestamp": 1796684076,
+    "unityGUID": "e322de4c8e721964b8cdbbc9f0f68e72"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brokenasphaltleaves_296983e0_Albedo.png",
+    "assetName": "Leafy Asphalt",
+    "assetId": "6b17246e806b76f680d25aa3",
+    "datasetId": "a6da84f6-54d5-4b41-9856-005732374175",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "9e5bdfb4-a3f2-4f31-a077-7e2eb3c84aeb",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:08.0740000Z",
+    "timestamp": 1796684390,
+    "checksum": "e633863b887a836284de1463b15b5b34",
+    "metaFileChecksum": "cfd8bd95ad998edbfe2db9a5c98310e4",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "5fd13273d70064b4e8de78670de55aa4"
+}

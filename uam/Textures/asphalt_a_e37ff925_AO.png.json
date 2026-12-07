@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/asphalt_a_e37ff925_AO.png",
+    "assetName": "Old Road Asphalt",
+    "assetId": "6b17246b806b76f680d25a5f",
+    "datasetId": "34fb685c-8aa2-4f92-9079-45aba2f42c0d",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "0df5390e-5d0b-48b2-9e90-f9d84830e5ca",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:05.7220000Z",
+    "timestamp": 1796684402,
+    "checksum": "98dc4a2714f831faba0f420e149fdaf8",
+    "metaFileChecksum": "7331e3e3d29c0c58bd8206fac926dc6e",
+    "metaFileTimestamp": 1796684251,
+    "unityGUID": "2d79ee41ff2eb4742b1f03d1be674a50"
+}

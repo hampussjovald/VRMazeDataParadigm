@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/03_Velvet_2b343af0_Mask.png",
+    "assetName": "Velvet Fabric (HDRP)",
+    "assetId": "6b17248caa49174debf1b955",
+    "datasetId": "7cbd9e4a-a963-4aaf-91f5-469c33609272",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "ede59cc2-51ca-46db-b735-094f3b11dd2e",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:37.7620000Z",
+    "timestamp": 1796684185,
+    "checksum": "1ab856241e76d62eb264c040e7100632",
+    "metaFileChecksum": "7e90bfa303f96e2b0837e9d32a0d83a8",
+    "metaFileTimestamp": 1796684078,
+    "unityGUID": "ae2ca3696d9c10e4487eef9613b2ada8"
+}

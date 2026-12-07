@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/brickplasterb_bae32243_Metallic.png",
+    "assetName": "Brick Wall 2",
+    "assetId": "6b172472392b7c901e705780",
+    "datasetId": "775b91e2-7579-4872-ba43-b6a7cd5b7551",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "e6cbc344-aa99-4e25-885d-ef82d872ed35",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:12.6840000Z",
+    "timestamp": 1796684176,
+    "checksum": "780f3c78f0ac014080b80bf033aab8b4",
+    "metaFileChecksum": "8c8bb1f4f110bfce8e01ba69679e8a85",
+    "metaFileTimestamp": 1796684079,
+    "unityGUID": "9387ac956b9cde540b4ff31f23be8eac"
+}

@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/03_Velvet_2b343af0_AO.png",
+    "assetName": "Velvet Fabric",
+    "assetId": "6b17246240141bbb107df2ca",
+    "datasetId": "f87f785b-657d-464a-a0ca-6d105dbc63b4",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "806cc67c-d51c-41b6-8f84-a1b12a05ec5a",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:25:56.5350000Z",
+    "timestamp": 1796684477,
+    "checksum": "61a4bf598c01d07528e05b54083cac9e",
+    "metaFileChecksum": "44e2cc7a3fd928957951908c30684e47",
+    "metaFileTimestamp": 1796684450,
+    "unityGUID": "387d4fae0c3d72e44b804ef8b1b18bfb"
+}

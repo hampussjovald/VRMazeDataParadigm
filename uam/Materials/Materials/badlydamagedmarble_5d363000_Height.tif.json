@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "badlydamagedmarble_5d363000_Height.tif",
+    "assetName": "Damaged Tile Floor",
+    "assetId": "6b1725f9d344cff68ba25ba5",
+    "datasetId": "0affca4d-1a05-42fe-99e1-bc0c30aeaeee",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "cc0998db-371e-4e3d-a5ac-c7c811701af1",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:32:43.3910000Z",
+    "timestamp": 1796683961,
+    "checksum": "869152fb52400eefdd103a0ee8418f8f",
+    "metaFileChecksum": "8600c94b4a6667de0f3877705f13cb79",
+    "metaFileTimestamp": 1796682517,
+    "unityGUID": "0023506f805ebef4db842f6aa7baee24"
+}

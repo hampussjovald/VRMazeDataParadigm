@@ -1,0 +1,20 @@
+{
+    "serializationVersion": [
+        4,
+        0
+    ],
+    "path": "Textures/beachpebblesrougha_022fc76e_Albedo.png",
+    "assetName": "Rippled Sand 1",
+    "assetId": "6b172469aa49174debf1b826",
+    "datasetId": "52b591af-befe-4853-95f0-6d19baa8eeba",
+    "projectId": "81393153-0595-4d1f-a898-1a4d66468915",
+    "organizationId": "5772471538973",
+    "versionId": "a841704e-1e86-4fb3-9bf3-d8e8a60dfd58",
+    "sequenceNumber": 1,
+    "updated": "2026-12-07T21:26:03.4990000Z",
+    "timestamp": 1796684420,
+    "checksum": "2ecb3ce422544701a04ffe0bb2cb4e32",
+    "metaFileChecksum": "1211a9297e0ab80a0d8114088315a84f",
+    "metaFileTimestamp": 1796684252,
+    "unityGUID": "a03a7c44bac85a049b17570225fbd443"
+}
