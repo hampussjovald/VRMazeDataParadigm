@@ -349,7 +349,20 @@ public class StudyLogger : MonoBehaviour
             sb.AppendLine($"maze_seed: {maze.seed}");
             sb.AppendLine($"maze_cells: {maze.width}x{maze.depth}");
             sb.AppendLine($"maze_grid_tiles: {maze.GridWidth}x{maze.GridDepth}");
+            sb.AppendLine($"realistic_scale: {maze.realisticScale}");
             sb.AppendLine($"tile_size_m: {maze.tileSize.ToString(C)}");
+            if (maze.realisticScale)
+            {
+                sb.AppendLine($"street_types_m: {maze.StreetClassSummary}");
+                sb.AppendLine($"street_lines: {maze.StreetLinesSummary}");
+                sb.AppendLine($"building_depth_m: {maze.buildingDepth.ToString(C)}");
+                if (maze.blockSizes != null && maze.blockSizes.Length > 0)
+                    sb.AppendLine($"block_sizes_m: {string.Join("/", Array.ConvertAll(maze.blockSizes, v => v.ToString(C)))}");
+            }
+            sb.AppendLine($"irregular_shape: {maze.irregularShape}");
+            sb.AppendLine($"shape_fill: {maze.shapeFill.ToString(C)}");
+            sb.AppendLine($"city_crossings: {maze.ActiveCrossings}");
+            sb.AppendLine($"exit_tile: {maze.GoalTile.x},{maze.GoalTile.y}");
             sb.AppendLine($"loop_chance: {maze.loopChance.ToString(C)}");
             sb.AppendLine($"landmarks: {maze.landmarkCount}");
             sb.AppendLine($"shortest_path_m: {maze.ShortestPathMetres.ToString(C)}");

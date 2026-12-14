@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 80cbae6e1117ae140b6afb3d53e29596, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -191,21 +191,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2f9dd36d901611441aeba97cfdfadf1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MazeCityGenerator
-  width: 8
-  depth: 8
+  width: 9
+  depth: 7
   seed: 2026
-  loopChance: 0.08
-  tileSize: 6
+  loopChance: 0.25
+  tileSize: 9
   buildingHeightRange: {x: 10, y: 30}
-  sidewalkInset: 1.2
-  sidewalkHeight: 0.12
+  sidewalkInset: 2.5
+  sidewalkHeight: 0.15
   groundMarginTiles: 4
   landmarkCount: 0
   landmarkPrefabs: []
   buildingPrefabs: []
   streetLightPrefab: {fileID: 0}
-  roadMaterial: {fileID: 0}
-  sidewalkMaterial: {fileID: 0}
+  roadMaterial: {fileID: 2100000, guid: e113433f52435d6469cc5e2b713fc7d6, type: 2}
+  sidewalkMaterial: {fileID: 2100000, guid: d9b46f80c7016ad4ca22ffa40715531a, type: 2}
+  kerbMaterial: {fileID: 2100000, guid: 62fe171b657149e7a2d4b000a2f4ce82, type: 2}
   buildingMaterials: []
   landmarkMaterial: {fileID: 0}
   goalMaterial: {fileID: 0}

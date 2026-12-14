@@ -1,0 +1,57 @@
+Prop -> materials -> textures (from Unity's dependency data)
+
+advertisement_board_0001  ->  materials:   |  textures: 
+antennen_0001  ->  materials:   |  textures: 
+antennen_0002  ->  materials:   |  textures: antennen_0002_clean.png
+antennen_0003  ->  materials:   |  textures: 
+aschenbecher_0001  ->  materials:   |  textures: 
+aschenbecher_0002  ->  materials:   |  textures: 
+chimney_0001  ->  materials:   |  textures: 
+chimney_0002  ->  materials:   |  textures: 
+chimney_0003  ->  materials:   |  textures: 
+chimney_0004  ->  materials:   |  textures: 
+control_box_0001  ->  materials:   |  textures: control_box_0001.png
+control_box_0002  ->  materials:   |  textures: control_box_0002a.png
+control_box_0003  ->  materials:   |  textures: control_box_0003.png
+control_box_0004  ->  materials:   |  textures: 
+dumpster_0001  ->  materials:   |  textures: dumpster_0001_clean.png
+fettfass  ->  materials:   |  textures: 
+feuerloescher  ->  materials:   |  textures: feuerloescher.bmp
+frachtcontainer_0001  ->  materials:   |  textures: 
+fuse_box_0001  ->  materials:   |  textures: 
+fuse_box_0002  ->  materials:   |  textures: fuse_box_0002a.png
+fuse_box_0003  ->  materials:   |  textures: fuse_box_0003a.png
+fuse_box_0004  ->  materials:   |  textures: fuse_box_0004a.png
+fuse_box_0005  ->  materials:   |  textures: fuse_box_0005.png
+fuse_box_0006  ->  materials:   |  textures: fuse_box_0006.png
+fuse_box_0007  ->  materials:   |  textures: fuse_box_0007.png
+fuse_box_0008_bundles  ->  materials:   |  textures: 
+fuse_box_0008_singles  ->  materials:   |  textures: 
+fuse_box_0009  ->  materials:   |  textures: fuse_box_0009.png
+fuse_box_0010  ->  materials:   |  textures: fuse_box_0010.png
+fuse_box_0011  ->  materials:   |  textures: fuse_box_0011.png
+fuse_box_0012  ->  materials:   |  textures: fuse_box_0012.png
+fuse_box_0013  ->  materials:   |  textures: fuse_box_0013_albedo_trans.png
+gangway  ->  materials:   |  textures: 
+garbagebags_02  ->  materials:   |  textures: 
+glass_divider_0001  ->  materials:   |  textures: glass_divider_0001_curtain_clean.png, glass_divider_0001_main_clean.png
+infosigns_0002_left  ->  materials:   |  textures: infosigns_0002.png
+infosigns_0002_right  ->  materials:   |  textures: infosigns_0002.png
+laternen_0001  ->  materials:   |  textures: 
+metalbucket  ->  materials:   |  textures: 
+muellcontainer_0001  ->  materials:   |  textures: 
+oelfass_0001_damaged  ->  materials:   |  textures: 
+oelfass_0001_normal  ->  materials:   |  textures: 
+palette_0001  ->  materials:   |  textures: palette_0001.png
+plakataufsteller  ->  materials:   |  textures: 
+sawhorse_0001  ->  materials:   |  textures: 
+tank_0002  ->  materials:   |  textures: 
+trafostation_0001  ->  materials:   |  textures: 
+trashbin_0003  ->  materials:   |  textures: 
+trashcan_0001  ->  materials:   |  textures: 
+tuere  ->  materials:   |  textures: 
+vending_machine_0001  ->  materials:   |  textures: vending_machine_0001_clean.png
+vending_machine_0002  ->  materials:   |  textures: vending_machine_0002_clean.png
+vending_machine_0003  ->  materials:   |  textures: vending_machine_0003_clean.png
+vending_machine_0004  ->  materials:   |  textures: vending_machine_0004_clean.png
+wall_banner  ->  materials:   |  textures: 
