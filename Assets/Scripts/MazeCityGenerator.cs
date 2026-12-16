@@ -5,6 +5,7 @@ using System.Text;
 using UnityEngine;
 
 public enum TileType { Building, Corridor, Turn, Intersection, DeadEnd, Start, Goal }
+public enum CollectiblePlacement { DeadEnds, SpreadOut, Manual }
 
 /// <summary>
 /// Builds a city maze for a VR behaviour study. Buildings are walls, roads are paths.
@@ -43,6 +44,20 @@ public partial class MazeCityGenerator : MonoBehaviour
     public float sidewalkHeight = 0.15f;
     [Tooltip("Extra ground around the maze so nothing looks like it is floating in a void.")]
     public int groundMarginTiles = 4;
+
+    [Header("Collectibles")]
+    [Tooltip("How many objectives must be collected before the exit unlocks. 0 = none.")]
+    [Min(0)] public int collectibleCount = 4;
+    [Tooltip("DeadEnds: in dead ends, spread out (forces exploration). SpreadOut: any road tile, spread out. Manual: the tiles listed below.")]
+    public CollectiblePlacement collectiblePlacement = CollectiblePlacement.DeadEnds;
+    [Tooltip("Only for Manual placement: road tiles (x, z). Use 'Print Tile Map' to see which tiles are road.")]
+    public List<Vector2Int> manualCollectibleTiles = new List<Vector2Int>();
+    public float collectibleHeight = 1.3f;
+    public float collectibleSize = 0.6f;
+    [Tooltip("Spin and bob. Movement attracts the eye, so keep this the same for every participant.")]
+    public bool animateCollectibles = true;
+    public GameObject collectiblePrefab;
+    public AudioClip collectSound;
 
     [Header("Kerb (granite kerbstones along every road edge)")]
     public bool buildKerbs = true;
@@ -103,6 +118,8 @@ public partial class MazeCityGenerator : MonoBehaviour
     public Material[] buildingMaterials;
     public Material landmarkMaterial;
     public Material goalMaterial;
+    public Material goalLockedMaterial;
+    public Material collectibleMaterial;
 
     [Header("Player")]
     [Tooltip("The XR Origin (XR Rig). It is moved to the start tile.")]
@@ -115,7 +132,19 @@ public partial class MazeCityGenerator : MonoBehaviour
     public Vector2Int GoalTile { get; private set; }
     public int ShortestPathTiles { get; private set; }
     public float ShortestPathMetres => shortestMetres;
+    /// <summary>Shortest route start -> all collectibles (best order) -> exit (tiles).</summary>
+    public int OptimalRouteTiles { get; private set; }
+    /// <summary>Route via all collectibles in metres. Approximate: tiles are not all the same size, so the tiles of the
+    /// route are converted with the average metres per tile of the direct route.</summary>
+    public float OptimalRouteMetres => ShortestPathTiles > 0 ? OptimalRouteTiles * (ShortestPathMetres / ShortestPathTiles) : 0f;
+    /// <summary>False if there were too many collectibles to test every order (then it is a good approximation).</summary>
+    public bool OptimalRouteExact { get; private set; }
     public MazeGoal Goal { get; private set; }
+    public IReadOnlyList<MazeCollectible> Collectibles => collectibles;
+    public IReadOnlyList<Vector2Int> CollectibleTiles => collectibleTiles;
+    public int CollectibleTotal => collectibles.Count;
+    public int CollectedCount { get { int n = 0; foreach (var c in collectibles) if (c.collected) n++; return n; } }
+    public bool AllCollected => CollectedCount == collectibles.Count;
     /// <summary>Direction (in tile steps) in which the exit road leaves the maze.</summary>
     public Vector2Int GoalOut { get; private set; }
     /// <summary>Number of street crossings (maze nodes) that belong to the city. All of them if the shape is not irregular.</summary>
@@ -130,13 +159,37 @@ public partial class MazeCityGenerator : MonoBehaviour
     bool[,] voidCell;      // true = nothing is built here: outside the irregular outline
     int gw, gd;
     System.Random rng;
+    bool quiet; // suppresses warnings during the seed search
+    int seedOverride = int.MinValue; // set by Generate(int): a seed that is not one of the study maps
+    readonly List<Vector2Int> collectibleTiles = new List<Vector2Int>();
+    readonly List<int[,]> collectibleDist = new List<int[,]>();
+    readonly List<MazeCollectible> collectibles = new List<MazeCollectible>();
     Transform root;
     readonly List<Material> runtimeBuildingMats = new List<Material>();
 
     static readonly Vector2Int[] N4 = { new Vector2Int(1, 0), new Vector2Int(-1, 0), new Vector2Int(0, 1), new Vector2Int(0, -1) };
 
+    [Header("Startup")]
+    [Tooltip("Build the maze when Play starts. ConditionSession turns this off and builds the mazes itself.")]
+    public bool generateOnAwake = true;
+
+    [Header("Seed search (right-click the component > Find Matched Seeds)")]
+    public int seedSearchStart = 1;
+    public int seedSearchCount = 3000;
+
     void Awake()
     {
+        if (generateOnAwake) Generate();
+    }
+
+    /// <summary>Builds the maze for the given seed (used by ConditionSession and SessionReplay). A seed of one of the
+    /// study maps selects that map; any other seed is built with the study-map settings (size, shape, windiness).</summary>
+    public void Generate(int newSeed)
+    {
+        int m = mapSeeds != null ? System.Array.IndexOf(mapSeeds, newSeed) : -1;
+        if (m >= 0) { map = m + 1; seedOverride = int.MinValue; }
+        else seedOverride = newSeed;
+        seed = newSeed;
         Generate();
     }
 
@@ -155,17 +208,20 @@ public partial class MazeCityGenerator : MonoBehaviour
         CarveMaze();
         AnalyseLayout();
         PickLandmarks();
+        PickCollectibleTiles();
+        ComputeOptimalRoute();
         BuildCity();
         PlacePlayer();
         ApplyLook();   // tone mapping, colour grade, quality level (MazeCityLook.cs); only in Play mode
-        Debug.Log($"[MazeCity] map {map}, seed {seed}, {width}x{depth}: shortest route {ShortestPathMetres:F0} m");
+        Debug.Log($"[MazeCity] map {map}, seed {seed}, {width}x{depth}: shortest route {ShortestPathMetres:F0} m, " +
+                  $"route via {collectibleTiles.Count} collectible(s) about {OptimalRouteMetres:F0} m" + (OptimalRouteExact ? "" : " (approximate order)"));
     }
 
     // Study maps 1-4 are fixed layouts: the settings that shape the maze are replaced by the values the maps were picked with.
     void ApplyStudyMap()
     {
         if (map < 1 || mapSeeds == null || map > mapSeeds.Length) return;
-        seed = mapSeeds[map - 1];
+        seed = seedOverride != int.MinValue ? seedOverride : mapSeeds[map - 1];
         width = 12;
         depth = 12;
         irregularShape = false;   // a full square, no cut-off corners
@@ -562,6 +618,7 @@ public partial class MazeCityGenerator : MonoBehaviour
 
     void ClearScene()
     {
+        collectibles.Clear();
         Transform old = transform.Find("MazeCity");
         if (old != null)
         {
@@ -610,6 +667,7 @@ public partial class MazeCityGenerator : MonoBehaviour
         if (realisticScale) BuildBuildings(buildings);
         if (buildKerbs && kerbMaterial != null) BuildJunctionKerbs(buildings);
 
+        CreateCollectibles();
         CreateGoal();
         CreateExitBarrier();
         CreateExitWall(buildings);
@@ -1301,6 +1359,9 @@ public partial class MazeCityGenerator : MonoBehaviour
 
         Tag(goal, "Goal", AOICategory.Goal, GoalTile);
         Goal = goal.AddComponent<MazeGoal>();
+        Goal.unlockedMaterial = goalMaterial;
+        Goal.lockedMaterial = goalLockedMaterial;
+        Goal.SetLocked(collectibles.Count > 0);
     }
 
     void CreateExitBarrier()
@@ -1456,11 +1517,12 @@ public partial class MazeCityGenerator : MonoBehaviour
     {
         var c = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
-        sb.AppendLine("tile_x,tile_z,centre_x,centre_z,type,is_landmark,on_shortest_path,steps_from_start,steps_to_goal,is_void");
+        sb.AppendLine("tile_x,tile_z,centre_x,centre_z,type,is_landmark,on_shortest_path,steps_from_start,steps_to_goal,is_void,collectible");
         for (int z = 0; z < gd; z++)
             for (int x = 0; x < gw; x++)
             {
                 var t = new Vector2Int(x, z);
+                int ci = collectibleTiles.IndexOf(t);
                 sb.Append(x).Append(',').Append(z).Append(',')
                   .Append(CentreX(x).ToString("0.###", c)).Append(',')
                   .Append(CentreZ(z).ToString("0.###", c)).Append(',')
@@ -1469,23 +1531,366 @@ public partial class MazeCityGenerator : MonoBehaviour
                   .Append(IsOnShortestPath(t) ? 1 : 0).Append(',')
                   .Append(distFromStart[x, z]).Append(',')
                   .Append(distToGoal[x, z]).Append(',')
-                  .Append(voidCell[x, z] ? 1 : 0).AppendLine();
+                  .Append(voidCell[x, z] ? 1 : 0).Append(',')
+                  .Append(ci >= 0 ? $"Collectible_{ci + 1}" : "none").AppendLine();
             }
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+    }
+
+    // =====================================================================
+    // Collectibles: placement and optimal route (from the functionality branch)
+    // =====================================================================
+
+    void PickCollectibleTiles()
+    {
+        collectibleTiles.Clear();
+        collectibleDist.Clear();
+
+        if (collectiblePlacement == CollectiblePlacement.Manual)
+        {
+            foreach (var t in manualCollectibleTiles)
+            {
+                if (!IsOpen(t.x, t.y) || t == StartTile || t == GoalTile || collectibleTiles.Contains(t))
+                {
+                    if (!quiet) Debug.LogWarning($"Collectible tile ({t.x}, {t.y}) is not a free road tile and was skipped. Use 'Print Tile Map'.");
+                    continue;
+                }
+                collectibleTiles.Add(t);
+            }
+        }
+        else if (collectibleCount > 0)
+        {
+            var preferred = new List<Vector2Int>();
+            var backup = new List<Vector2Int>();
+            for (int x = 0; x < gw; x++)
+                for (int z = 0; z < gd; z++)
+                {
+                    TileType t = types[x, z];
+                    if (t == TileType.Building || t == TileType.Start || t == TileType.Goal) continue;
+                    bool wanted = collectiblePlacement == CollectiblePlacement.SpreadOut || t == TileType.DeadEnd;
+                    (wanted ? preferred : backup).Add(new Vector2Int(x, z));
+                }
+
+            SelectSpread(preferred, collectibleCount);
+            if (collectibleTiles.Count < collectibleCount)
+            {
+                if (!quiet) Debug.LogWarning($"Only {collectibleTiles.Count} dead ends available; the rest go on other road tiles.");
+                SelectSpread(backup, collectibleCount - collectibleTiles.Count);
+            }
+        }
+
+        foreach (var t in collectibleTiles) collectibleDist.Add(Bfs(t));
+    }
+
+    /// <summary>
+    /// Farthest-point selection: each new collectible goes on the candidate tile that is
+    /// furthest (walking distance) from the start and from the collectibles already placed.
+    /// </summary>
+    void SelectSpread(List<Vector2Int> candidates, int needed)
+    {
+        var maps = new List<int[,]> { distFromStart };
+        foreach (var t in collectibleTiles) maps.Add(Bfs(t));
+        var pool = new List<Vector2Int>(candidates);
+
+        while (needed > 0 && pool.Count > 0)
+        {
+            int bestScore = -1;
+            var best = new List<int>();
+            for (int i = 0; i < pool.Count; i++)
+            {
+                int s = int.MaxValue;
+                foreach (var m in maps) s = Mathf.Min(s, m[pool[i].x, pool[i].y]);
+                if (s > bestScore) { bestScore = s; best.Clear(); best.Add(i); }
+                else if (s == bestScore) best.Add(i);
+            }
+
+            int pick = best[rng.Next(best.Count)];
+            Vector2Int tile = pool[pick];
+            pool.RemoveAt(pick);
+            collectibleTiles.Add(tile);
+            maps.Add(Bfs(tile));
+            needed--;
+        }
+    }
+
+    void ComputeOptimalRoute()
+    {
+        int k = collectibleTiles.Count;
+        OptimalRouteExact = true;
+        if (k == 0) { OptimalRouteTiles = ShortestPathTiles; return; }
+
+        var fromStart = new int[k];
+        var toGoal = new int[k];
+        var between = new int[k, k];
+        for (int i = 0; i < k; i++)
+        {
+            fromStart[i] = distFromStart[collectibleTiles[i].x, collectibleTiles[i].y];
+            toGoal[i] = distToGoal[collectibleTiles[i].x, collectibleTiles[i].y];
+            for (int j = 0; j < k; j++)
+                between[i, j] = collectibleDist[i][collectibleTiles[j].x, collectibleTiles[j].y];
+        }
+
+        int best = int.MaxValue;
+
+        if (k <= 9)
+        {
+            // Try every order (9! = 362 880 at most, with pruning it is fast)
+            int full = (1 << k) - 1;
+            void Search(int cur, int visited, int length)
+            {
+                if (length >= best) return;
+                if (visited == full) { best = Mathf.Min(best, length + toGoal[cur]); return; }
+                for (int j = 0; j < k; j++)
+                    if ((visited & (1 << j)) == 0)
+                        Search(j, visited | (1 << j), length + between[cur, j]);
+            }
+            for (int i = 0; i < k; i++) Search(i, 1 << i, fromStart[i]);
+        }
+        else
+        {
+            // Too many to test every order: always go to the nearest remaining collectible
+            OptimalRouteExact = false;
+            var done = new bool[k];
+            int cur = -1, length = 0;
+            for (int step = 0; step < k; step++)
+            {
+                int next = -1, nd = int.MaxValue;
+                for (int j = 0; j < k; j++)
+                {
+                    if (done[j]) continue;
+                    int d = cur < 0 ? fromStart[j] : between[cur, j];
+                    if (d < nd) { nd = d; next = j; }
+                }
+                done[next] = true; length += nd; cur = next;
+            }
+            best = length + toGoal[cur];
+        }
+
+        OptimalRouteTiles = best;
+    }
+
+    void CreateCollectibles()
+    {
+        if (collectibleTiles.Count == 0) return;
+        var parent = new GameObject("Collectibles").transform;
+        parent.SetParent(root, false);
+
+        for (int i = 0; i < collectibleTiles.Count; i++)
+        {
+            Vector2Int t = collectibleTiles[i];
+            string id = $"Collectible_{i + 1}";
+
+            // Pivot object: spins around the vertical axis, holds the trigger collider and the ids
+            var pivot = new GameObject(id);
+            pivot.transform.SetParent(parent, false);
+            pivot.transform.localPosition = TilePos(t.x, t.y) + Vector3.up * collectibleHeight;
+
+            if (collectiblePrefab != null)
+            {
+                var vis = Instantiate(collectiblePrefab, pivot.transform);
+                vis.transform.localPosition = Vector3.zero;
+                foreach (var c in vis.GetComponentsInChildren<Collider>()) RemoveComponent(c);
+            }
+            else
+            {
+                // Upright disc, like a large coin
+                var coin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                coin.name = "Visual";
+                coin.transform.SetParent(pivot.transform, false);
+                coin.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                coin.transform.localScale = new Vector3(collectibleSize, 0.04f, collectibleSize);
+                coin.GetComponent<Renderer>().sharedMaterial = collectibleMaterial;
+                RemoveComponent(coin.GetComponent<Collider>());
+            }
+
+            // Trigger sphere: walkable, but the gaze ray hits it.
+            // Slightly larger than the object to allow for eye-tracking error (~1 degree).
+            var sphere = pivot.AddComponent<SphereCollider>();
+            sphere.isTrigger = true;
+            sphere.radius = collectibleSize * 0.65f;
+
+            Tag(pivot, id, AOICategory.Collectible, t, makeStatic: false);
+            var mc = pivot.AddComponent<MazeCollectible>();
+            mc.id = id;
+            mc.index = i + 1;
+            mc.tile = t;
+            mc.animate = animateCollectibles;
+            collectibles.Add(mc);
+        }
+    }
+
+    // =====================================================================
+    // Collecting (called by StudyLogger)
+    // =====================================================================
+
+    /// <summary>Makes every collectible available again and locks the goal (called at trial start).</summary>
+    public void ResetCollectibles()
+    {
+        foreach (var c in collectibles)
+        {
+            c.collected = false;
+            c.gameObject.SetActive(true);
+        }
+        if (Goal != null) Goal.SetLocked(collectibles.Count > 0);
+    }
+
+    public void Collect(MazeCollectible c)
+    {
+        if (c == null || c.collected) return;
+        c.collected = true;
+        if (collectSound != null) AudioSource.PlayClipAtPoint(collectSound, c.transform.position);
+        c.gameObject.SetActive(false); // hidden, so the gaze ray can no longer hit it
+        if (AllCollected && Goal != null) Goal.SetLocked(false);
+    }
+
+    /// <summary>
+    /// Walking distance (tiles) from a tile to the nearest collectible still to be picked up,
+    /// or to the exit once everything is collected. Used to judge route decisions.
+    /// </summary>
+    public int DistanceToNextTarget(Vector2Int t)
+    {
+        if (!InGrid(t.x, t.y)) return -1;
+        int best = int.MaxValue;
+        for (int i = 0; i < collectibles.Count; i++)
+        {
+            if (collectibles[i].collected) continue;
+            int d = collectibleDist[i][t.x, t.y];
+            if (d >= 0 && d < best) best = d;
+        }
+        return best == int.MaxValue ? distToGoal[t.x, t.y] : best;
+    }
+
+    /// <summary>Prints the maze as text in the Console: # building, . road, S start, G goal, C collectible.</summary>
+    [ContextMenu("Print Tile Map")]
+    public void PrintTileMap()
+    {
+        if (open == null) Generate();
+        var sb = new StringBuilder("Tile map (top row = highest z, x increases to the right):\n");
+        for (int z = gd - 1; z >= 0; z--)
+        {
+            sb.Append(z.ToString("00")).Append(' ');
+            for (int x = 0; x < gw; x++)
+            {
+                var t = new Vector2Int(x, z);
+                char ch = !open[x, z] ? '#' : t == StartTile ? 'S' : t == GoalTile ? 'G'
+                        : collectibleTiles.Contains(t) ? 'C' : '.';
+                sb.Append(ch);
+            }
+            sb.AppendLine();
+        }
+        Debug.Log(sb.ToString());
+    }
+
+    // =====================================================================
+    // Difficulty statistics and seed matching
+    // =====================================================================
+
+    public struct MazeStats
+    {
+        public int seed, optimalRoute, directRoute, intersections, deadEnds, roadTiles;
+        public override string ToString() =>
+            $"seed {seed,6} | route via collectibles {optimalRoute,3} tiles | direct route {directRoute,3} | " +
+            $"intersections {intersections,2} | dead ends {deadEnds,2} | road tiles {roadTiles,3}";
+    }
+
+    // The seed the current layout settings build: the study map's seed, or the seed given to Generate(int)
+    int LayoutSeed => seedOverride != int.MinValue ? seedOverride
+                    : (map >= 1 && mapSeeds != null && map <= mapSeeds.Length) ? mapSeeds[map - 1] : seed;
+
+    /// <summary>Computes difficulty measures for a seed with the current settings (the study-map settings if a map is
+    /// selected), without building anything.</summary>
+    public MazeStats ComputeStats(int s)
+    {
+        int keepSeed = seed, keepOverride = seedOverride;
+        seedOverride = s;
+        ApplyStudyMap();
+        seed = s;
+        rng = new System.Random(seed);
+        gw = width * 2 + 1;
+        gd = depth * 2 + 1;
+        BuildShape();
+        BuildAxes();
+        CarveMaze();
+        AnalyseLayout();
+        PickLandmarks();
+        PickCollectibleTiles();
+        ComputeOptimalRoute();
+        seed = keepSeed;
+        seedOverride = keepOverride;
+
+        var st = new MazeStats { seed = s, optimalRoute = OptimalRouteTiles, directRoute = ShortestPathTiles };
+        for (int x = 0; x < gw; x++)
+            for (int z = 0; z < gd; z++)
+            {
+                if (!open[x, z]) continue;
+                st.roadTiles++;
+                if (types[x, z] == TileType.Intersection) st.intersections++;
+                if (types[x, z] == TileType.DeadEnd) st.deadEnds++;
+            }
+        return st;
+    }
+
+    [ContextMenu("Print Maze Stats")]
+    public void PrintStats()
+    {
+        Debug.Log(ComputeStats(LayoutSeed).ToString());
+    }
+
+    /// <summary>
+    /// Searches for seeds whose mazes are as similar as possible to the current one
+    /// (route length via all collectibles, direct route, dead ends, intersections)
+    /// and prints the best 10. Uses the current size and collectible settings.
+    /// </summary>
+    [ContextMenu("Find Matched Seeds")]
+    public void FindMatchedSeeds()
+    {
+        int current = LayoutSeed;
+        MazeStats target = ComputeStats(current);
+        quiet = true;
+        var found = new List<(float score, MazeStats st)>();
+
+        for (int s = seedSearchStart; s < seedSearchStart + seedSearchCount; s++)
+        {
+            if (s == current) continue;
+            MazeStats st = ComputeStats(s);
+            float score =
+                3f * Mathf.Abs(st.optimalRoute - target.optimalRoute) / Mathf.Max(1, target.optimalRoute) +
+                1f * Mathf.Abs(st.directRoute - target.directRoute) / Mathf.Max(1, target.directRoute) +
+                1f * Mathf.Abs(st.deadEnds - target.deadEnds) / (float)Mathf.Max(1, target.deadEnds) +
+                1f * Mathf.Abs(st.intersections - target.intersections) / (float)Mathf.Max(1, target.intersections);
+            found.Add((score, st));
+        }
+        quiet = false;
+        found.Sort((a, b) => a.score.CompareTo(b.score));
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Reference  {target}");
+        sb.AppendLine("Best matches (lower score = more similar):");
+        for (int i = 0; i < Mathf.Min(10, found.Count); i++)
+            sb.AppendLine($"score {found[i].score:0.000} | {found[i].st}");
+        Debug.Log(sb.ToString());
+
+        ComputeStats(current); // put the layout data back to the current seed
     }
 
     // =====================================================================
     // Internal helpers
     // =====================================================================
 
-    static void Tag(GameObject go, string id, AOICategory cat, Vector2Int tile)
+    static void Tag(GameObject go, string id, AOICategory cat, Vector2Int tile, bool makeStatic = true)
     {
         var gt = go.GetComponent<GazeTarget>();
         if (gt == null) gt = go.AddComponent<GazeTarget>();
         gt.targetId = id;
         gt.category = cat;
         gt.tile = tile;
-        go.isStatic = true;
+        go.isStatic = makeStatic;
+    }
+
+    static void RemoveComponent(Component c)
+    {
+        if (c == null) return;
+        if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
     }
 
     static void EnsureColliders(GameObject go)
@@ -1509,6 +1914,8 @@ public partial class MazeCityGenerator : MonoBehaviour
         if (sidewalkMaterial == null) sidewalkMaterial = NewMat(new Color(0.55f, 0.55f, 0.55f));
         if (landmarkMaterial == null) landmarkMaterial = NewMat(new Color(0.85f, 0.25f, 0.15f));
         if (goalMaterial == null) goalMaterial = NewMat(new Color(0.2f, 0.9f, 0.3f));
+        if (goalLockedMaterial == null) goalLockedMaterial = NewMat(new Color(0.5f, 0.15f, 0.15f));
+        if (collectibleMaterial == null) collectibleMaterial = NewMat(new Color(1f, 0.8f, 0.1f));
 
         runtimeBuildingMats.Clear();
         if (buildingMaterials != null)

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>Area-of-interest (AOI) categories used in the gaze log.</summary>
-public enum AOICategory { Building, Sidewalk, Road, Landmark, StreetProp, Goal, Other }
+public enum AOICategory { Building, Sidewalk, Road, Landmark, StreetProp, Goal, Collectible, Timer, Other }
 
 /// <summary>
 /// Labels an object as an area of interest. When the gaze ray hits a collider on this

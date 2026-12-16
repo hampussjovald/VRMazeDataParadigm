@@ -1,11 +1,13 @@
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
 
 /// <summary>
-/// Lets you walk the maze with keyboard + mouse when no VR headset is connected.
-/// Put it on the XR Origin (XR Rig). If a headset IS running, it switches itself off,
-/// so you can leave it in the scene permanently.
+/// Lets you walk the maze with keyboard + mouse when no VR headset is running.
+/// Put it on the XR Origin (XR Rig). With Mode = Auto it waits a moment after Play starts,
+/// checks whether a headset is actually rendering, and switches itself off if one is.
 ///
 /// Movement is direct, as in the first version: full speed the moment a key goes down,
 /// and a stop the moment it is released. No acceleration, no sliding.
@@ -25,13 +27,20 @@ using UnityEngine.XR;
 [RequireComponent(typeof(CharacterController))]
 public class DesktopTestController : MonoBehaviour
 {
+    public enum Mode { Auto, AlwaysDesktop, NeverDesktop }
+
+    [Tooltip("Auto: desktop controls only if no headset is running. AlwaysDesktop: force keyboard + mouse. NeverDesktop: always VR.")]
+    public Mode mode = Mode.Auto;
     public Camera playerCamera;
-    [Tooltip("Use desktop controls even if a headset is detected.")]
-    public bool forceDesktop = false;
     public float eyeHeight = 1.7f;
     [Tooltip("Top walking speed in m/s. Keep this the same as the VR move speed so test data looks like real data.")]
     public float walkSpeed = 1.5f;
     public float mouseSensitivity = 0.1f;
+    [Tooltip("How long to wait for a headset to start before falling back to desktop controls.")]
+    public float headsetWaitSeconds = 2f;
+
+    /// <summary>True when desktop controls are in use (no headset).</summary>
+    public static bool DesktopActive { get; private set; }
 
     [Header("Test aids: slow walk, crouch, zoom, no-clip")]
     [Tooltip("Master switch. Turn OFF for real participants.")]
@@ -69,15 +78,47 @@ public class DesktopTestController : MonoBehaviour
     GUIStyle hintStyle;
 
     public bool NoClipActive => noClip;
+    bool active;
 
-    void Start()
+    /// <summary>
+    /// True if an XR headset is actually rendering. More reliable with OpenXR than XRSettings.isDeviceActive.
+    /// </summary>
+    public static bool IsHeadsetRunning()
     {
-        if (!forceDesktop && XRSettings.isDeviceActive)
+        var displays = new List<XRDisplaySubsystem>();
+        SubsystemManager.GetSubsystems(displays);
+        foreach (var d in displays)
+            if (d.running) return true;
+        return false;
+    }
+
+    IEnumerator Start()
+    {
+        DesktopActive = false;
+        if (mode == Mode.NeverDesktop) { enabled = false; yield break; }
+
+        if (mode == Mode.Auto)
         {
-            enabled = false; // real headset in use
-            return;
+            // Give OpenXR a moment to start before deciding
+            float waited = 0f;
+            while (waited < headsetWaitSeconds)
+            {
+                if (IsHeadsetRunning())
+                {
+                    Debug.Log("DesktopTestController: headset detected, using VR controls.");
+                    enabled = false;
+                    yield break;
+                }
+                waited += Time.unscaledDeltaTime;
+                yield return null;
+            }
         }
 
+        Activate();
+    }
+
+    void Activate()
+    {
         if (playerCamera == null) playerCamera = Camera.main;
         cc = GetComponent<CharacterController>();
         cc.height = StandHeight;
@@ -108,11 +149,14 @@ public class DesktopTestController : MonoBehaviour
 
         yaw = transform.eulerAngles.y; // keep the facing direction the maze gave us
         LockCursor(true);
+        active = true;
+        DesktopActive = true;
         Debug.Log("DesktopTestController: no headset found, using keyboard + mouse.");
     }
 
     void Update()
     {
+        if (!active) return;
         var kb = Keyboard.current;
         var mouse = Mouse.current;
         if (kb == null || mouse == null) return;
@@ -176,6 +220,7 @@ public class DesktopTestController : MonoBehaviour
 
     void LateUpdate()
     {
+        if (!active) return;
         float eye = Mathf.Lerp(eyeHeight, crouchEyeHeight, crouchT);
         playerCamera.transform.SetPositionAndRotation(
             transform.position + Vector3.up * eye,
@@ -245,6 +290,11 @@ public class DesktopTestController : MonoBehaviour
         if (hintStyle == null)
             hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
         GUI.Label(new Rect(12, 10, 500, 28), "NO-CLIP   (N to exit)", hintStyle);
+    }
+
+    void OnDisable()
+    {
+        if (active) DesktopActive = false;
     }
 
     static void LockCursor(bool locked)

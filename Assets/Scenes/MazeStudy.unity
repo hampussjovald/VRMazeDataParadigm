@@ -130,6 +130,9 @@ GameObject:
   - component: {fileID: 140398599}
   - component: {fileID: 140398601}
   - component: {fileID: 140398600}
+  - component: {fileID: 140398604}
+  - component: {fileID: 140398603}
+  - component: {fileID: 140398602}
   m_Layer: 0
   m_Name: Maze
   m_TagString: Untagged
@@ -166,17 +169,27 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::StudyLogger
   participantId: P01
   condition: main
+  mazeLabel: A
+  trialNumber: 1
   startOnPlay: 0
   timeLimitSeconds: 0
   maze: {fileID: 0}
   hmdCamera: {fileID: 1626488628}
+  timer: {fileID: 0}
+  collectRadius: 1.2
   useEyeTracking: 1
   maxGazeDistance: 300
   gazeLayers:
     serializedVersion: 2
     m_Bits: 4294967295
   folderName: MazeStudyData
+  onTrialStarted:
+    m_PersistentCalls:
+      m_Calls: []
   onTrialEnded:
+    m_PersistentCalls:
+      m_Calls: []
+  onCollected:
     m_PersistentCalls:
       m_Calls: []
 --- !u!114 &140398601
@@ -191,15 +204,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2f9dd36d901611441aeba97cfdfadf1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MazeCityGenerator
-  width: 9
-  depth: 7
+  width: 12
+  depth: 12
   seed: 2026
-  loopChance: 0.03
+  loopChance: 0.7
   tileSize: 9
   buildingHeightRange: {x: 10, y: 30}
   sidewalkInset: 2.5
   sidewalkHeight: 0.15
   groundMarginTiles: 4
+  collectibleCount: 3
+  collectiblePlacement: 0
+  manualCollectibleTiles: []
+  collectibleHeight: 1.3
+  collectibleSize: 1.5
+  animateCollectibles: 1
+  collectiblePrefab: {fileID: 0}
+  collectSound: {fileID: 0}
   landmarkCount: 0
   landmarkPrefabs: []
   buildingPrefabs: []
@@ -238,7 +259,98 @@ MonoBehaviour:
   - {fileID: 2100000, guid: d34a2b83e2d4409aa3e133c1dbfcd0ee, type: 2}
   landmarkMaterial: {fileID: 0}
   goalMaterial: {fileID: 0}
+  goalLockedMaterial: {fileID: 0}
+  collectibleMaterial: {fileID: 0}
   xrOrigin: {fileID: 838683009}
+  generateOnAwake: 1
+  seedSearchStart: 1
+  seedSearchCount: 3000
+--- !u!114 &140398602
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 140398598}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bea3b6cf744556d4ba7a4f798818f354, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GazeDebugMarker
+  logger: {fileID: 0}
+  showMarker: 1
+  showInHeadset: 0
+  showStatusText: 1
+  markerAngleDegrees: 1.2
+  debugLayer: 29
+  toggleKey: 21
+--- !u!114 &140398603
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 140398598}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfd1cbf7749894645b3fb5be3b60d946, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ConditionSession
+  maze: {fileID: 0}
+  logger: {fileID: 0}
+  timer: {fileID: 0}
+  autoParticipantNumber: 1
+  participantNumber: 1
+  seedA: 4013
+  seedB: 3680
+  personalTimeLimit: 1
+  personalTimeFactor: 0.9
+  bonusShare: 0.4
+  minStartSeconds: 30
+  minBonusSeconds: 10
+  order: 0
+  untimedClock: 1
+  delayBeforeSecondRun: 2
+  onlyRun: 0
+--- !u!114 &140398604
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 140398598}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e79141f73d472c543b5673faa6f2792d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MazeTimer
+  logger: {fileID: 0}
+  maze: {fileID: 0}
+  mode: 2
+  startSeconds: 90
+  bonusPerCollectible: 30
+  maxSeconds: 0
+  warningSeconds: 15
+  showDisplay: 1
+  showCollectibleCount: 1
+  wristAnchor: {fileID: 0}
+  wristLocalPosition: {x: 0, y: 0.04, z: -0.03}
+  wristLocalRotation: {x: 50, y: 0, z: 0}
+  cameraLocalPosition: {x: -0.22, y: -0.15, z: 0.5}
+  textSize: 0.25
+  panelSize: {x: 0.14, y: 0.08}
+  showComparison: 1
+  comparisonInUntimed: 0
+  referenceFinishSeconds: 0
+  referenceFraction: 0.8
+  comparisonLabel: Avg
+  bonusSound: {fileID: 0}
+  warningTickSound: {fileID: 0}
+  timeOutSound: {fileID: 0}
+  onTimeOut:
+    m_PersistentCalls:
+      m_Calls: []
+  personalBasisSeconds: -1
 --- !u!1 &203844586
 GameObject:
   m_ObjectHideFlags: 0
@@ -447,11 +559,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0e62ac909d6d7e340b18c5c6cc93e23b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DesktopTestController
+  mode: 0
   playerCamera: {fileID: 0}
-  forceDesktop: 0
   eyeHeight: 1.7
   walkSpeed: 5
   mouseSensitivity: 0.1
+  headsetWaitSeconds: 2
 --- !u!4 &838683009 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1717954561962503726, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
