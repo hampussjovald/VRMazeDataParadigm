@@ -97,6 +97,8 @@ public partial class MazeCityGenerator
     public int smallStoreysLess = 1;
     [Tooltip("Footprint in square metres below which a building counts as small (a lot of 6 x 5 m is 30).")]
     public float smallLotArea = 30f;
+    [Tooltip("The walls between two buildings of a row are put where a crossing row of buildings meets it, so no narrow piece of wall without windows is left in a corner, and a piece of building hidden between others is joined to its neighbour. Off = the buildings are cut where the random widths say.")]
+    public bool alignLots = true;
 
     // =====================================================================
     // Layout helpers: cells are not all the same size any more
@@ -769,6 +771,213 @@ public partial class MazeCityGenerator
         }
     }
 
+    // =====================================================================
+    // Lining up the buildings of a row with the rows that cross it
+    // =====================================================================
+    // A row of buildings is cut into buildings at random places. Where another row meets it from the side (a T or a cross of
+    // building rows), a cut a metre or two away from the wall of that row leaves a narrow strip of wall between it and the
+    // corner: too short for a window, so it shows as a bare slice of another house in the corner. The cuts are moved onto
+    // the walls of the crossing rows when that leaves no such strip (AlignLotCuts), and a piece that ends up with no open
+    // wall at all is joined to its neighbour (JoinHiddenLots).
+
+    const float LotWallMin = 3f;   // a stretch of open wall shorter than this has no room for a window
+    const float LotSnap = 3.5f;    // how far a cut between two buildings may move to meet the wall of a crossing row
+    int lotCutsMoved, lotsJoined;
+
+    // Where the rows of other rects stand against the back (t0) and the front (t1) of the row t0..t1 of rect qi: intervals
+    // along its length, from its start. A wall between two rows of one rect is covered all along.
+    static void RowCover(List<Vector4> rects, int qi, bool alongX, float t0, float t1, float thick, float length, List<Vector2> back, List<Vector2> front)
+    {
+        const float e = 0.05f;
+        Vector4 q = rects[qi];
+        float p0 = (alongX ? q.z : q.x) + t0, p1 = (alongX ? q.z : q.x) + t1;
+        for (int j = 0; j < rects.Count; j++)
+        {
+            if (j == qi) continue;
+            Vector4 o = rects[j];
+            float a = alongX ? Mathf.Max(q.x, o.x) - q.x : Mathf.Max(q.z, o.z) - q.z;
+            float b = alongX ? Mathf.Min(q.y, o.y) - q.x : Mathf.Min(q.w, o.w) - q.z;
+            if (b - a <= e) continue;
+            float oLo = alongX ? o.z : o.x, oHi = alongX ? o.w : o.y;
+            if (Mathf.Abs(oHi - p0) < e) back.Add(new Vector2(a, b));
+            if (Mathf.Abs(oLo - p1) < e) front.Add(new Vector2(a, b));
+        }
+        if (t0 > 0.01f) { back.Clear(); back.Add(new Vector2(0f, length)); }
+        if (t1 < thick - 0.01f) { front.Clear(); front.Add(new Vector2(0f, length)); }
+        back.Sort((u, v) => u.x.CompareTo(v.x));
+        front.Sort((u, v) => u.x.CompareTo(v.x));
+    }
+
+    // How many stretches of the wall from a to c (along the row) are open but too short for a window. cover is sorted.
+    static int ShortOpenStretches(float a, float c, List<Vector2> cover)
+    {
+        int count = 0;
+        float cursor = a;
+        for (int i = 0; i < cover.Count; i++)
+        {
+            float o0 = Mathf.Max(a, cover[i].x), o1 = Mathf.Min(c, cover[i].y);
+            if (o1 - o0 <= 0.05f) continue;
+            float gap = o0 - cursor;
+            if (gap > 0.05f && gap < LotWallMin) count++;
+            cursor = Mathf.Max(cursor, o1);
+        }
+        float last = c - cursor;
+        if (last > 0.05f && last < LotWallMin) count++;
+        return count;
+    }
+
+    static float LotCutCost(float a, float c, List<Vector2> back, List<Vector2> front)
+    {
+        float cost = ShortOpenStretches(a, c, back) + ShortOpenStretches(a, c, front);
+        if (c - a < LotWallMin) cost += 0.5f;   // a very short building
+        return cost;
+    }
+
+    static void AddLotEdge(List<float> edges, float v, float length)
+    {
+        if (v > 0.05f && v < length - 0.05f) edges.Add(v);
+    }
+
+    // Moves the cuts between the buildings of one row (cut[1] .. cut[n - 1]; cut[0] = 0 and cut[n] = the length of the row stay)
+    // onto the walls of the crossing rows, so that no building gets a stretch of open wall too short for a window. A cut moves
+    // at most LotSnap metres. Every combination of the possible places is weighed at once (shortest path along the row): the
+    // fewest short stretches, then the smallest moves.
+    void AlignLotCuts(List<Vector4> rects, int qi, bool alongX, float t0, float t1, float thick, float length, float[] cut)
+    {
+        int n = cut.Length - 1;
+        var back = new List<Vector2>();
+        var front = new List<Vector2>();
+        RowCover(rects, qi, alongX, t0, t1, thick, length, back, front);
+        var edges = new List<float>();
+        foreach (Vector2 v in back) { AddLotEdge(edges, v.x, length); AddLotEdge(edges, v.y, length); }
+        foreach (Vector2 v in front) { AddLotEdge(edges, v.x, length); AddLotEdge(edges, v.y, length); }
+        if (edges.Count == 0) return;
+
+        var cand = new List<float>[n + 1];
+        for (int k = 0; k <= n; k++)
+        {
+            cand[k] = new List<float> { cut[k] };
+            if (k == 0 || k == n) continue;
+            foreach (float e in edges)
+            {
+                float d = Mathf.Abs(e - cut[k]);
+                if (d <= LotSnap && d > 0.001f) cand[k].Add(e);
+            }
+        }
+
+        const float Big = 1e9f;
+        var cost = new float[n + 1][];
+        var link = new int[n + 1][];
+        cost[0] = new[] { 0f };
+        link[0] = new[] { -1 };
+        for (int k = 1; k <= n; k++)
+        {
+            cost[k] = new float[cand[k].Count];
+            link[k] = new int[cand[k].Count];
+            for (int ci = 0; ci < cand[k].Count; ci++)
+            {
+                float c = cand[k][ci];
+                float best = Big;
+                int bi = -1;
+                for (int pi = 0; pi < cand[k - 1].Count; pi++)
+                {
+                    if (cost[k - 1][pi] >= Big) continue;
+                    float a = cand[k - 1][pi];
+                    if (c - a < 1f) continue;   // never a building shorter than a metre
+                    float v = cost[k - 1][pi] + LotCutCost(a, c, back, front) + 0.01f * Mathf.Abs(c - cut[k]);
+                    if (v < best) { best = v; bi = pi; }
+                }
+                cost[k][ci] = best;
+                link[k][ci] = bi;
+            }
+        }
+        if (link[n][0] < 0) return;   // (the cuts as they were are always a way through, so this does not happen)
+
+        int idx = 0;
+        for (int k = n; k > 1; k--)
+        {
+            idx = link[k][idx];
+            float moved = cand[k - 1][idx];
+            if (Mathf.Abs(moved - cut[k - 1]) > 0.001f) lotCutsMoved++;
+            cut[k - 1] = moved;
+        }
+    }
+
+    static float LotLength(Lot a) => Mathf.Max(a.xb - a.xa, a.zb - a.za);
+
+    // The longest stretch of the walls of this building that looks onto a street or a courtyard (not against another building)
+    float LongestOpenWall(List<Lot> lots, int index)
+    {
+        Lot a = lots[index];
+        float best = 0f;
+        var cover = new List<Vector2>();
+        for (int side = 0; side < 4; side++)
+        {
+            bool xFace = side < 2;
+            float plane = side == 0 ? a.xa : (side == 1 ? a.xb : (side == 2 ? a.za : a.zb));
+            float lo = xFace ? a.za : a.xa, hi = xFace ? a.zb : a.xb;
+            float nx = side == 0 ? -1f : (side == 1 ? 1f : 0f);
+            float nz = side == 2 ? -1f : (side == 3 ? 1f : 0f);
+            cover.Clear();
+            for (int j = 0; j < lots.Count; j++)
+            {
+                if (j == index) continue;
+                Lot b = lots[j];
+                float bFace = side == 0 ? b.xb : (side == 1 ? b.xa : (side == 2 ? b.zb : b.za));
+                if (Mathf.Abs(bFace - plane) > 0.05f) continue;
+                float o0 = Mathf.Max(lo, xFace ? b.za : b.xa), o1 = Mathf.Min(hi, xFace ? b.zb : b.xb);
+                if (o1 - o0 > 0.05f) cover.Add(new Vector2(o0, o1));
+            }
+            cover.Sort((u, v) => u.x.CompareTo(v.x));
+            float cursor = lo;
+            for (int k = 0; k <= cover.Count; k++)
+            {
+                float gapEnd = k < cover.Count ? cover[k].x : hi;
+                float gap = gapEnd - cursor;
+                if (gap > best)
+                {
+                    float mid = (cursor + gapEnd) * 0.5f;
+                    float px = xFace ? plane + nx * 0.7f : mid;
+                    float pz = xFace ? mid : plane + nz * 0.7f;
+                    if (ClassifyDecorPoint(px, pz) >= 0) best = gap;
+                }
+                if (k < cover.Count) cursor = Mathf.Max(cursor, cover[k].y);
+            }
+        }
+        return best;
+    }
+
+    // A building of a row with no stretch of wall onto a street or a courtyard long enough for a window (a piece where two
+    // rows cross, or a piece at the edge of the city) is joined to the shorter of its neighbours in the same row. On its own it
+    // would only show as a bare wall above the roofs around it.
+    void JoinHiddenLots(List<Lot> lots)
+    {
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (int i = 0; i < lots.Count; i++)
+            {
+                Lot a = lots[i];
+                if (a.sliver || a.inner || a.exit || a.rect < 0) continue;
+                if (LongestOpenWall(lots, i) >= LotWallMin) continue;
+                int prev = (i > 0 && lots[i - 1].rect == a.rect) ? i - 1 : -1;
+                int next = (i + 1 < lots.Count && lots[i + 1].rect == a.rect) ? i + 1 : -1;
+                if (prev < 0 && next < 0) continue;
+                int into = prev < 0 ? next : (next < 0 ? prev : (LotLength(lots[prev]) <= LotLength(lots[next]) ? prev : next));
+                Lot b = lots[into];
+                b.xa = Mathf.Min(b.xa, a.xa);
+                b.xb = Mathf.Max(b.xb, a.xb);
+                b.za = Mathf.Min(b.za, a.za);
+                b.zb = Mathf.Max(b.zb, a.zb);
+                lots.RemoveAt(i);
+                lotsJoined++;
+                changed = true;
+                break;
+            }
+        }
+    }
+
     // The road out of the maze ends in a building (a dead end, there is nothing to walk out into). It is a lot like the others, so it
     // gets windows, a door, facade details and a roof instead of being a bare slab: as wide as the street between the two facades
     // beside it, a quarter of the goal tile deep (never more than a building row), at the far end of the goal tile.
@@ -882,8 +1091,12 @@ public partial class MazeCityGenerator
             blockFrontage[b] = lotTargetLength * frontageScale[r.Next(frontageScale.Length)];
         }
 
-        foreach (Vector4 q in RingRects())
+        List<Vector4> rects = RingRects();
+        lotCutsMoved = 0;
+        lotsJoined = 0;
+        for (int qi = 0; qi < rects.Count; qi++)
         {
+            Vector4 q = rects[qi];
             float lx = q.y - q.x, lz = q.w - q.z;
             bool alongX = lx >= lz;
             float length = alongX ? lx : lz;
@@ -924,13 +1137,22 @@ public partial class MazeCityGenerator
                     sum += w[i];
                 }
 
-                int rowStoreys = blockStoreys[block];
+                // Where the buildings of this row end: from the random widths, then moved to where crossing rows meet the row
+                var cut = new float[n + 1];
                 float pos = 0f;
+                for (int i = 0; i < n; i++)
+                {
+                    cut[i] = pos;
+                    pos += length * w[i] / sum;
+                }
+                cut[n] = length;
+                if (alignLots && n > 1) AlignLotCuts(rects, qi, alongX, t0, t1, thick, length, cut);
+
+                int rowStoreys = blockStoreys[block];
                 int prevStoreys = -1;
                 for (int i = 0; i < n; i++)
                 {
-                    float a = pos, c = pos + length * w[i] / sum;
-                    pos = c;
+                    float a = cut[i], c = cut[i + 1];
 
                     var lot = new Lot();
                     if (alongX) { lot.xa = q.x + a; lot.xb = q.x + c; lot.za = q.z + t0; lot.zb = q.z + t1; }
@@ -947,6 +1169,7 @@ public partial class MazeCityGenerator
             }
         }
 
+        if (alignLots) JoinHiddenLots(lots);
         LowerSmallBuildings(lots);
         SeparateNeighbours(lots, matCount, r);
         LinkSlivers(lots);
@@ -1030,8 +1253,13 @@ public partial class MazeCityGenerator
         BuildFootprint();
         BuildCourtyards();
         List<Lot> lots = MakeLots();
+        Debug.Log("[MazeCity] buildings: " + lots.Count + (alignLots ? " (" + lotCutsMoved + " walls between buildings moved to meet a crossing row, "
+                  + lotsJoined + " hidden pieces joined to their neighbour)" : ""));
         float y0 = sidewalkHeight;
         wallVariants.Clear();
+        wallOpenings.Clear();
+        wallShells.Clear();
+        wallOpeningCount = 0;
         if (roofsEnabled) BeginRoofs();
 
         for (int i = 0; i < lots.Count; i++)
@@ -1049,10 +1277,11 @@ public partial class MazeCityGenerator
             if (!lot.inner && !lot.exit) CollectAlleyFaces(lot.xa, lot.xb, lot.za, lot.zb, y0 + h);   // walls that look onto an alley get a soft shade
 
             float cx = (lot.xa + lot.xb) * 0.5f, cz = (lot.za + lot.zb) * 0.5f;
-            var go = CreateBox(id, parent,
-                new Vector3(cx, y0 + h * 0.5f, cz),
-                new Vector3(lot.xb - lot.xa, h, lot.zb - lot.za),
-                mat, buildingTextureMetres);
+            var shellCenter = new Vector3(cx, y0 + h * 0.5f, cz);
+            var shellSize = new Vector3(lot.xb - lot.xa, h, lot.zb - lot.za);
+            bool shell;
+            var go = CreateBuildingShell(id, parent, shellCenter, shellSize, mat, buildingTextureMetres, out shell);   // MazeCityWalls.cs
+            if (shell) KeepShell(i, go, shellCenter, shellSize, buildingTextureMetres);   // it gets its window and door holes later
 
             var tile = lot.exit ? GoalTile : new Vector2Int(
                 Mathf.Clamp(AxisIndex(xs, cx), 0, gw - 1),
@@ -1064,6 +1293,7 @@ public partial class MazeCityGenerator
         if (roofsEnabled) LogRoofs();
 
         BuildDecor(lots, y0);   // windows and doors (MazeCityDecor.cs)
+        ApplyWallOpenings();    // the walls get the holes the windows and doors are set into (MazeCityWalls.cs)
         BuildCourtyardFloors(parent);
     }
 }

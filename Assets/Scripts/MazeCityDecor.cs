@@ -55,18 +55,16 @@ public static class MazeDecorDefaults
         new Entry(W + "Interior_Mixed_Weathered_05_xivpdbqdw_Mid", 0.5f, 0.35f),
         new Entry(W + "Arched_Mixed_Weathered_xivofg0dw_Mid", 0.5f, 0.35f),
         new Entry(W + "Double_Mixed_Modern_xivocjrdw_Mid", 0.3f, 0.45f),
-        new Entry(W + "Interior_Mixed_Weathered_01_xf5gbesdw_Mid", 0.25f, 0.35f),
     };
 
-    // All five door models are used; the weights only keep the plain ones a little more common than the fancy ones.
-    // "tuere" has no texture set of its own: its two FBX materials get TuereDoor and TuereMetal (see MeasureDecorPiece).
+    // The four scanned door models. Three of them are wide (2.0, 2.55 and 2.7 m with their frames): they get a bay of their own
+    // in the middle of a wall (see DecorLot). "tuere" is left out until it is replaced (add the new model here).
     public static readonly Entry[] Doors =
     {
         new Entry("Old_Wooden_Door_wbdjciudw_High", 1.0f, 0.2f),
-        new Entry("Old_Wooden_Door_wbdjcihdw_High", 0.8f, 0.2f),
-        new Entry("Modular_Wooden_Door_wcusci3dw_High", 0.7f, 0.2f),
-        new Entry("Modular_Wooden_Door_ugywdfqdw_High", 0.7f, 0.2f),
-        new Entry("tuere", 0.8f, 0.2f),
+        new Entry("Old_Wooden_Door_wbdjcihdw_High", 1.0f, 0.2f),
+        new Entry("Modular_Wooden_Door_wcusci3dw_High", 1.0f, 0.2f),
+        new Entry("Modular_Wooden_Door_ugywdfqdw_High", 1.0f, 0.2f),
     };
 }
 
@@ -577,6 +575,100 @@ public static class MazeDecorMount
     }
 
     // Marks the cells whose middle lies inside the triangle (and the cells of its corners, so tiny triangles count too)
+    const float FrameShare = 0.35f;   // a column (row) of the front view is part of the frame when this share of it is surface
+
+    /// <summary>
+    /// The frame of a model seen from the front (x = the width axis of the probe, y = height): a sill that sticks out at the
+    /// sides, the brackets under it, a lintel beam that is wider than the door and a cornice on top are not part of it. A column
+    /// belongs to the frame when much of it is surface or when it has surface at both its top and its bottom (the rails of an
+    /// open sash); a row likewise with the left and right edge. archRise = how much higher the middle of the top is than its
+    /// sides (an arched window). Without readable meshes it is the whole box.
+    /// </summary>
+    public static Rect FrameRect(GameObject probe, Result r, out float archRise)
+    {
+        archRise = 0f;
+        bool depthIsX = r.depthIsX;
+        float wMin = depthIsX ? r.bounds.min.z : r.bounds.min.x;
+        float yMin = r.bounds.min.y;
+        var full = new Rect(wMin, yMin, r.width, r.height);
+        if (r.unreadable) return full;
+        int gw = Mathf.Clamp(Mathf.CeilToInt(r.width / HoleCell) + 1, 1, 600);
+        int gh = Mathf.Clamp(Mathf.CeilToInt(r.height / HoleCell) + 1, 1, 800);
+        var covered = new bool[gw * gh];
+        bool any = false;
+        foreach (MeshFilter mf in probe.GetComponentsInChildren<MeshFilter>(true))
+        {
+            Mesh mesh = mf.sharedMesh;
+            if (mesh == null || !mesh.isReadable || mf.name == "DecorHoles") continue;
+            Matrix4x4 m = mf.transform.localToWorldMatrix;
+            Vector3[] v = mesh.vertices;
+            var q = new Vector2[v.Length];
+            for (int i = 0; i < v.Length; i++)
+            {
+                Vector3 w = m.MultiplyPoint3x4(v[i]);
+                q[i] = new Vector2(((depthIsX ? w.z : w.x) - wMin) / HoleCell, (w.y - yMin) / HoleCell);
+            }
+            for (int sm = 0; sm < mesh.subMeshCount; sm++)
+            {
+                int[] t = mesh.GetTriangles(sm);
+                for (int k = 0; k + 2 < t.Length; k += 3)
+                    MarkTriangle(covered, gw, gh, q[t[k]], q[t[k + 1]], q[t[k + 2]]);
+            }
+            any = true;
+        }
+        if (!any) return full;
+
+        int band = Mathf.Max(2, Mathf.RoundToInt(gh * 0.03f));
+        int x0 = -1, x1 = -1;
+        for (int x = 0; x < gw; x++)
+        {
+            int n = 0;
+            bool low = false, high = false;
+            for (int y = 0; y < gh; y++)
+            {
+                if (!covered[y * gw + x]) continue;
+                n++;
+                if (y < band) low = true;
+                if (y >= gh - band) high = true;
+            }
+            if (n >= FrameShare * gh || (low && high)) { if (x0 < 0) x0 = x; x1 = x; }
+        }
+        if (x0 < 0) return full;
+
+        int bandX = Mathf.Max(2, Mathf.RoundToInt((x1 - x0 + 1) * 0.03f));
+        int cols = x1 - x0 + 1;
+        int y0 = -1, y1 = -1;
+        for (int y = 0; y < gh; y++)
+        {
+            int n = 0;
+            bool left = false, right = false;
+            for (int x = x0; x <= x1; x++)
+            {
+                if (!covered[y * gw + x]) continue;
+                n++;
+                if (x < x0 + bandX) left = true;
+                if (x > x1 - bandX) right = true;
+            }
+            if (n >= FrameShare * cols || (left && right)) { if (y0 < 0) y0 = y; y1 = y; }
+        }
+        if (y0 < 0) return full;
+
+        // how much higher the top is in the middle than at the sides (an arch)
+        int top(int x)
+        {
+            for (int y = gh - 1; y >= 0; y--)
+                if (covered[y * gw + x]) return y;
+            return 0;
+        }
+        int xe = Mathf.Min(x1, x0 + bandX + 1), xm = (x0 + x1) / 2;
+        archRise = Mathf.Max(0, top(xm) - top(xe)) * HoleCell;
+
+        float fx0 = wMin + x0 * HoleCell, fx1 = Mathf.Min(wMin + (x1 + 1) * HoleCell, wMin + r.width);
+        float fy0 = yMin + y0 * HoleCell, fy1 = Mathf.Min(yMin + (y1 + 1) * HoleCell, yMin + r.height);
+        if (fx1 - fx0 < 0.3f * r.width || fy1 - fy0 < 0.3f * r.height) return full;   // something went wrong: the whole box
+        return Rect.MinMaxRect(fx0, fy0, fx1, fy1);
+    }
+
     static void MarkTriangle(bool[] covered, int gw, int gh, Vector2 a, Vector2 b, Vector2 c)
     {
         MarkCell(covered, gw, gh, a);
@@ -630,6 +722,9 @@ public partial class MazeCityGenerator
         [System.NonSerialized] public float mountOut;       // how far the attach point stands in front of the wall (metres)
         [System.NonSerialized] public float width, height, depth;
         [System.NonSerialized] public bool arched;
+        [System.NonSerialized] public Rect frame;          // the frame seen from the front (width axis and height of the model)
+        [System.NonSerialized] public float archRise;      // an arched frame: how much higher its middle is than its sides
+        [System.NonSerialized] public bool depthIsX;       // the depth of the model runs along its x axis
     }
 
     [Header("Decor: windows and doors (only with Realistic Scale)")]
@@ -639,18 +734,28 @@ public partial class MazeCityGenerator
     public DecorPiece[] decorWindows;
     [Tooltip("The door models. Empty = in the Editor the models of Assets/Pruned Assets/Usable props are used. Fill this in for a build.")]
     public DecorPiece[] decorDoors;
-    [Tooltip("Share of the window places that are left blank (a bit of irregularity, like a real facade).")]
-    [Range(0f, 0.3f)] public float blankBayChance = 0.05f;
-    [Tooltip("Buildings further away from the player than this (metres) are switched off. 0 = never.")]
-    public float decorCullDistance = 60f;
+    [Tooltip("Share of the window places that are left blank. 0 = none: a Stockholm facade is a regular grid of windows (blank spots looked like missing windows).")]
+    [Range(0f, 0.3f)] public float blankBayChance = 0f;
+    [Tooltip("The window and door models of buildings further away from the player than this (metres) are switched off: they are the heavy part of the city (3,000 to 46,000 triangles each, and their shadows). The facade details stay, and the holes in the walls show navy glass (doors: dark wood) in their place, so far houses keep their windows. Lower = faster. 0 = never switched off (slow).")]
+    public float decorCullDistance = 35f;
+    [Tooltip("The window and door models cast shadows (frames and reveals). Untick if the frame rate drops.")]
+    public bool decorShadows = true;
     [Tooltip("Turns the front of every model around. Tick this if the windows and doors look inside out.")]
     public bool decorFlipFronts = false;
+    [Tooltip("Windows and doors are scaled to the size they have on a Stockholm stone-city house (the models are a little small): windows to about Decor Window Height, entrance doors to about Decor Door Height, glazed balcony doors to the storey. On a narrow wall they are made a little smaller instead of being left out. Off = every model at its own size.")]
+    public bool decorScaleToFit = true;
+    [Tooltip("Height of an ordinary window in metres (Stockholm stone city: about 1.8 to 2.0 on a storey of 3.2 m). The arched ground floor windows and the glazed balcony doors are sized to their storey.")]
+    [Range(1.2f, 2.4f)] public float decorWindowHeight = 1.8f;
+    [Tooltip("Height of an ordinary entrance door in metres. Doors are only made bigger: the tall portal doors keep their own size.")]
+    [Range(2.0f, 3.2f)] public float decorDoorHeight = 2.6f;
 
     // =====================================================================
     // Implementation
     // =====================================================================
 
     const float DecorMargin = 0.7f;     // free wall at both ends of a stretch of wall (metres)
+    const float DecorScaleMin = 0.85f;  // a window or door is made at most this much smaller to fit a wall
+    const float DecorScaleMax = 1.5f;   // and at most this much bigger
     const float DecorMinWall = 2.5f;    // shorter stretches of wall get nothing
 
     struct DecorSeg
@@ -726,7 +831,9 @@ public partial class MazeCityGenerator
         if (decorErrors > 0) Debug.LogWarning("[MazeCity] decor failed on " + decorErrors + " buildings (the first errors are above)");
 
         if (facadeDetailsEnabled) LogFacades();
-        Debug.Log("[MazeCity] decor: " + c.nWin + " windows and " + c.nDoor + " doors on " + decorGroups.Count + " buildings\n" + decorLog);
+        string scaled = decorScaleToFit ? " (scaled to fit: windows about " + decorWindowHeight.ToString("0.0#", CultureInfo.InvariantCulture)
+                        + " m high, entrance doors about " + decorDoorHeight.ToString("0.0#", CultureInfo.InvariantCulture) + " m, the portals taller)" : "";
+        Debug.Log("[MazeCity] decor: " + c.nWin + " windows and " + c.nDoor + " doors on " + decorGroups.Count + " buildings" + scaled + "\n" + decorLog);
 
         if (Application.isPlaying && decorCullDistance > 0f)
         {
@@ -789,7 +896,7 @@ public partial class MazeCityGenerator
 #endif
 
     // Measures a model: its size, which side is the front and where to hold it (see MazeDecorMount). The model that was used
-    // for measuring becomes the hidden original that all copies are made from (without colliders and shadows, with the right
+    // for measuring becomes the hidden original that all copies are made from (without colliders, with shadows, with the right
     // material).
     bool MeasureDecorPiece(DecorPiece p, Transform templates)
     {
@@ -831,7 +938,7 @@ public partial class MazeCityGenerator
             DestroyImmediate(col);
         foreach (Renderer rend in probe.GetComponentsInChildren<Renderer>(true))
         {
-            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rend.shadowCastingMode = decorShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
             if (p.material == null)
             {
 #if UNITY_EDITOR
@@ -844,6 +951,12 @@ public partial class MazeCityGenerator
             rend.sharedMaterials = mats;
         }
         MazeDecorMount.SplitGlass(probe);   // window glass: its own dark glass material (Editor only)
+        float rise;
+        Rect frame = MazeDecorMount.FrameRect(probe, m, out rise);
+        p.depthIsX = m.depthIsX;
+        p.archRise = rise;
+        // an arched model keeps its whole box (its top is the arch); the others only the frame (no sills, brackets, beams)
+        p.frame = p.arched ? new Rect(m.depthIsX ? m.bounds.min.z : m.bounds.min.x, m.bounds.min.y, m.width, m.height) : frame;
         int fills = MazeDecorMount.FillHoles(probe, m);   // dark backing behind open panes and broken wood (Editor only)
         probe.transform.SetParent(templates, false);
         p.template = probe;
@@ -863,6 +976,8 @@ public partial class MazeCityGenerator
                 decorLog.Append(" (squeezed to ").Append((MazeDecorMount.MaxRecess * 100f).ToString("0.#", CultureInfo.InvariantCulture)).Append(" cm)");
         }
         if (fills > 0) decorLog.Append(", ").Append(fills).Append(" backing quads behind holes");
+        decorLog.Append(", frame ").Append(p.frame.width.ToString("0.00", CultureInfo.InvariantCulture)).Append(" x ")
+            .Append(p.frame.height.ToString("0.00", CultureInfo.InvariantCulture)).Append(" m");
         if (p.material == null) decorLog.Append(", no material");
         decorLog.Append("\n");
         return true;
@@ -973,11 +1088,151 @@ public partial class MazeCityGenerator
         float yaw = Vector3.SignedAngle(p.frontAxis, normal, Vector3.up);
         Quaternion rot = Quaternion.AngleAxis(yaw, Vector3.up);
         Vector3 attach = Vector3.Scale(p.attach, p.scale);
-        if (onFloor) attach.y = p.bounds.min.y;
+        if (onFloor) attach.y = p.bounds.min.y * p.scale.y;
         GameObject go = Instantiate(p.template, group);
         go.transform.localPosition = point + normal * p.mountOut - rot * attach;   // the leaf plane stands a little in front of the wall
         go.transform.localRotation = rot;
         go.transform.localScale = p.scale;
+    }
+
+    // Where the frame of a piece ends up when it is placed like PlaceDecor does (generator space)
+    Bounds DecorFrameBounds(DecorPiece p, Vector3 point, Vector3 normal, bool onFloor)
+    {
+        float yaw = Vector3.SignedAngle(p.frontAxis, normal, Vector3.up);
+        Quaternion rot = Quaternion.AngleAxis(yaw, Vector3.up);
+        Vector3 attach = Vector3.Scale(p.attach, p.scale);
+        if (onFloor) attach.y = p.bounds.min.y * p.scale.y;
+        Vector3 pos = point + normal * p.mountOut - rot * attach;
+        Rect f = p.frame;   // (in the model's own size: scaled below with the model)
+        if (f.width <= 0f || f.height <= 0f)
+            f = new Rect(p.depthIsX ? p.bounds.min.z : p.bounds.min.x, p.bounds.min.y, p.depthIsX ? p.bounds.size.z : p.bounds.size.x, p.bounds.size.y);
+        var b = new Bounds(pos, Vector3.zero);
+        for (int i = 0; i < 4; i++)
+        {
+            float w = (i & 1) == 0 ? f.xMin : f.xMax;
+            float y = (i & 2) == 0 ? f.yMin : f.yMax;
+            Vector3 corner = p.depthIsX ? new Vector3(p.attach.x, y, w) : new Vector3(w, y, p.attach.z);
+            Vector3 q = pos + rot * Vector3.Scale(corner, p.scale);
+            if (i == 0) b = new Bounds(q, Vector3.zero);
+            else b.Encapsulate(q);
+        }
+        return b;
+    }
+
+    // Puts a window or a door: set into the wall (a hole with a reveal, MazeCityWalls.cs) when it fits, otherwise on the wall as
+    // before (moved out by dgOut: the stone base or the battens). frame = DecorFrameBounds at point. onFloor = it stands on its
+    // bottom (a door), toGround = its hole goes down to the ground (a street door). extraTop = how much higher the hole goes than
+    // the frame (the fan light of an arched portal). Returns true when it is set into the wall.
+    bool PlaceInWall(int lot, DecorSeg s, DecorPiece p, Vector3 point, Bounds frame, float reveal, float dgOut, bool onFloor, bool toGround, float extraTop, Transform group)
+    {
+        float u0 = (s.xFace ? frame.min.z : frame.min.x) + OpeningInset;
+        float u1 = (s.xFace ? frame.max.z : frame.max.x) - OpeningInset;
+        float y0 = frame.min.y + OpeningInset;
+        float y1 = frame.max.y - OpeningInset + extraTop;
+        bool inWall = reveal > 0f && AddWallOpening(lot, s, u0, u1, y0, y1, reveal, toGround);
+        PlaceDecor(p, group, inWall ? point - s.normal * reveal : point + s.normal * dgOut, s.normal, onFloor);
+        return inWall;
+    }
+
+    // The door onto a balcony: a glazed wooden door (a balcony is always reached through a door, never through a window), the
+    // narrowest one that fits the bay and the storey, sized to the storey (about 2.45 m on a storey of 3.2 m). Null when none
+    // fits (then the building gets no balconies).
+    DecorPiece PickBalconyDoor(DecorCtx c, float maxW, float maxH)
+    {
+        DecorPiece best = null;
+        float bestK = 1f;
+        float target = Mathf.Min(2.45f, floorHeight - 0.75f);
+        foreach (DecorPiece d in c.doors)
+        {
+            if (d == null || d.label == null || d.label.IndexOf("Old_Wooden_Door", System.StringComparison.OrdinalIgnoreCase) < 0) continue;   // the glazed ones
+            float k = FitScale(d, target, maxW, maxH, false);
+            if (k <= 0f) continue;
+            if (best == null || d.width * k < best.width * bestK) { best = d; bestK = k; }
+        }
+        return best == null ? null : ScaledPiece(best, bestK);
+    }
+
+    // How much a window or door model is scaled: to the height it should have (target, 0 = its own size), but never wider than
+    // maxWidth or higher than maxHeight. 0 = it does not fit even at the smallest scale. upOnly: made bigger, and smaller only
+    // where it would not fit.
+    float FitScale(DecorPiece p, float target, float maxWidth, float maxHeight, bool upOnly)
+    {
+        if (p == null || p.width <= 0f || p.height <= 0f) return 0f;
+        float k = 1f;
+        if (decorScaleToFit && target > 0f)
+        {
+            k = Mathf.Clamp(target / p.height, DecorScaleMin, DecorScaleMax);
+            if (upOnly) k = Mathf.Max(1f, k);
+        }
+        if (p.width * k > maxWidth) k = maxWidth / p.width;
+        if (p.height * k > maxHeight) k = maxHeight / p.height;
+        float lowest = decorScaleToFit ? DecorScaleMin : 1f;
+        return k >= lowest - 0.001f ? k : 0f;
+    }
+
+    // Like PickPiece, but every model is scaled first (FitScale): it comes out at the right size, and one that is a little too
+    // wide for the wall is made a little narrower instead of being left out
+    DecorPiece PickFitted(List<DecorPiece> list, float target, float maxWidth, float maxHeight, bool upOnly, System.Random r)
+    {
+        float total = 0f;
+        for (int i = 0; i < list.Count; i++)
+            if (FitScale(list[i], target, maxWidth, maxHeight, upOnly) > 0f) total += list[i].weight;
+        if (total <= 0f) return null;
+        float roll = (float)r.NextDouble() * total;
+        DecorPiece last = null;
+        float lastK = 1f;
+        for (int i = 0; i < list.Count; i++)
+        {
+            float k = FitScale(list[i], target, maxWidth, maxHeight, upOnly);
+            if (k <= 0f) continue;
+            last = list[i];
+            lastK = k;
+            roll -= list[i].weight;
+            if (roll <= 0f) break;
+        }
+        return last == null ? null : ScaledPiece(last, lastK);
+    }
+
+    // A copy of a window or door model that is k times as wide and as high (its depth stays). Everything measured on it (size,
+    // frame, arch) is scaled with it, so the hole in the wall, the sill and the surround fit the bigger or smaller piece.
+    static DecorPiece ScaledPiece(DecorPiece p, float k)
+    {
+        if (p == null || k <= 0f || Mathf.Abs(k - 1f) < 0.005f) return p;
+        var s = new DecorPiece();
+        s.label = p.label;
+        s.model = p.model;
+        s.material = p.material;
+        s.weight = p.weight;
+        s.flipFront = p.flipFront;
+        s.template = p.template;
+        s.bounds = p.bounds;
+        s.attach = p.attach;
+        s.frontAxis = p.frontAxis;
+        s.scale = p.depthIsX ? new Vector3(p.scale.x, p.scale.y * k, p.scale.z * k) : new Vector3(p.scale.x * k, p.scale.y * k, p.scale.z);
+        s.mountOut = p.mountOut;
+        s.width = p.width * k;
+        s.height = p.height * k;
+        s.depth = p.depth;
+        s.arched = p.arched;
+        s.frame = p.frame;
+        s.archRise = p.archRise * k;
+        s.depthIsX = p.depthIsX;
+        return s;
+    }
+
+    // How deep windows and doors sit in the walls of a building (modern houses have thinner walls)
+    float WindowReveal(FacadeCtx fc)
+    {
+        if (fc != null && fc.style == FStyle.Modern) return windowRevealDepth * 0.7f;
+        return windowRevealDepth;
+    }
+
+    const float ShopReveal = 0.12f;   // the glass and the door of a shopfront sit this far behind its frame
+
+    float DoorReveal(FacadeCtx fc)
+    {
+        if (fc != null && fc.style == FStyle.Modern) return doorRevealDepth * 0.6f;
+        return doorRevealDepth;
     }
 
     // Windows and doors of one building, and the facade details around them (MazeCityFacades.cs)
@@ -986,14 +1241,23 @@ public partial class MazeCityGenerator
         Lot a = lots[index];
         System.Random r = c.r;
 
-        // The style of this building is drawn first, so it never depends on which walls turn out to be free
+        // The style of this building. One window model for the whole house: one that fits the narrowest bay of all its walls, so
+        // every wall and every storey has the same windows (as on a real house), and one glazed door for its balconies.
         float pitch = Mathf.Lerp(2.3f, 3.2f, (float)r.NextDouble());
-        DecorPiece lotWindow = PickPiece(c.windows, 99f, r);
-        bool archGround = c.arched != null && r.NextDouble() < 0.25;
-        bool pairs = r.NextDouble() < 0.5;
-
         var segs = new List<DecorSeg>(6);
         CollectDecorSegs(lots, index, segs);
+        float minBay = 99f;
+        foreach (DecorSeg sg in segs)
+        {
+            int bays;
+            float bayStart, bayW;
+            if (DecorBays(sg, pitch, out bays, out bayStart, out bayW)) minBay = Mathf.Min(minBay, bayW);
+        }
+        float winMaxH = floorHeight - 0.7f;   // room for the lowest sill (0.25) and 0.45 m above the window
+        DecorPiece lotWindow = PickFitted(c.windows, decorWindowHeight, minBay - 0.6f, winMaxH, false, r);
+        bool archGround = c.arched != null && r.NextDouble() < 0.25;
+        bool pairs = r.NextDouble() < 0.5;
+        DecorPiece balconyDoor = PickBalconyDoor(c, minBay - 0.5f, floorHeight - 0.55f);
         if (segs.Count == 0) return;
 
         // the door walls: the longest wall onto a street, and for some buildings the longest one onto a courtyard
@@ -1034,22 +1298,45 @@ public partial class MazeCityGenerator
             FSegPlan sp = fc != null ? FacadeSegBegin(fc, si) : null;   // cornice, stone base, belt course, battens
             int count;
             float start, bw;
-            if (!DecorBays(s, pitch, out count, out start, out bw)) continue;
+            if (!DecorBays(s, pitch, out count, out start, out bw))
+            {
+                if (fc != null) FacadeSegEnd(fc, sp, s, null, false);   // a short wall: only its stone base or battens
+                continue;
+            }
 
-            // doors
+            DecorPiece main = (lotWindow != null && lotWindow.width <= bw - 0.6f) ? lotWindow : PickFitted(c.windows, decorWindowHeight, bw - 0.6f, winMaxH, false, r);
+            DecorPiece archedHere = null;   // the arched ground floor windows, sized to the ground floor
+            if (archGround)
+            {
+                float ka = FitScale(c.arched, Mathf.Min(2.4f, groundFloorHeight - 1.7f), bw - 0.6f, groundFloorHeight - 0.7f, false);
+                if (ka > 0f) archedHere = ScaledPiece(c.arched, ka);
+            }
+
+            // doors: one per house. A door wider than its bay (the big portal doors) is only put in a bay that has a bay on both
+            // sides, and only as wide as leaves room for the ground floor windows next to it.
             DecorPiece door1 = null, door2 = null;
             int bay1 = -1, bay2 = -1;
             bool doorWall = si == streetSeg || si == courtSeg;
             if (doorWall)
             {
-                float maxW = Mathf.Min(bw - 0.4f, 1.9f);   // one ordinary house door, no gates
-                door1 = PickPiece(c.doors, maxW, r);
-                if (door1 == null) door1 = PickPiece(c.doors, 1.9f, r);   // a narrow bay still gets its door
-                if (door1 != null) bay1 = r.Next(count);
+                float narrow = Mathf.Min(bw - 0.4f, 1.9f);
+                float side = main == null ? 0.3f : (pairs && main.width < 1.05f ? main.width + 0.06f : main.width * 0.5f);
+                float wide = count >= 3 ? Mathf.Min(2.9f, 2f * (bw - side - 0.3f)) : 0f;
+                float doorMaxH = groundFloorHeight - 0.15f;
+                door1 = PickFitted(c.doors, decorDoorHeight, Mathf.Max(narrow, wide), doorMaxH, true, r);
+                if (door1 == null) door1 = PickFitted(c.doors, 0f, 1.9f, doorMaxH, true, r);   // a narrow bay still gets its door (at its own size)
+                if (door1 != null)
+                {
+                    bool bigDoor = door1.width > bw - 0.4f && count >= 3;
+                    bay1 = bigDoor ? 1 + r.Next(count - 2) : r.Next(count);
+                }
             }
-
-            DecorPiece main = (lotWindow != null && lotWindow.width <= bw - 0.6f) ? lotWindow : PickPiece(c.windows, bw - 0.6f, r);
-            if (fc != null) FacadePlan(fc, sp, count, start, bw, bay1, doorWall);
+            if (fc != null)
+            {
+                FacadePlan(fc, sp, count, start, bw, bay1, doorWall);
+                if (sp.shopA >= 0 && (door1 == null || door1.height > 2.75f)) { sp.shopA = -1; sp.shopB = -1; }   // a tall portal door: no shop
+                if (balconyDoor == null) sp.balcony = null;   // no door that fits: no balconies (a balcony needs a door)
+            }
 
             for (int bay = 0; bay < count; bay++)
             {
@@ -1057,11 +1344,23 @@ public partial class MazeCityGenerator
                 DecorPiece door = bay == bay1 ? door1 : (bay == bay2 ? door2 : null);
                 if (door != null)
                 {
+                    // the door is set into the wall; an arched portal gets a hole up to the top of its arch (the fan light)
                     Vector3 doorPoint = DecorPoint(s, u, c.y0);
-                    if (sp != null) doorPoint += s.normal * sp.dg0;   // in front of the stone base
-                    PlaceDecor(door, Group(), doorPoint, s.normal, true);
+                    bool shopDoor = sp != null && sp.shopA >= 0;
+                    bool arch = fc != null && !shopDoor && FPortalArch(fc, door);
+                    float reveal = shopDoor ? ShopReveal : DoorReveal(fc);
+                    Bounds df = DecorFrameBounds(door, doorPoint, s.normal, true);
+                    float holeW = (s.xFace ? df.size.z : df.size.x) - 2f * OpeningInset;
+                    float extra = arch ? 0.02f + holeW * 0.5f : 0f;
+                    bool doorIn = PlaceInWall(index, s, door, doorPoint, df, reveal, sp != null ? sp.dg0 : 0f, true, true, extra, Group());
                     c.nDoor++;
-                    if (fc != null) FacadeDoor(fc, sp, s, u, door);
+                    if (fc != null)
+                    {
+                        sp.doorFrame = df;
+                        sp.doorReveal = doorIn ? reveal : 0f;
+                        sp.doorPlaced = true;
+                        FacadeDoor(fc, sp, s, door, df, doorIn ? reveal : 0f, arch && doorIn);
+                    }
                 }
 
                 if (main != null)
@@ -1069,34 +1368,56 @@ public partial class MazeCityGenerator
                     for (int f = 0; f < floors; f++)
                     {
                         if (f == 0 && door != null) continue;
-                        if (r.NextDouble() < blankBayChance) continue;
+                        bool balconyHere = sp != null && sp.balcony != null && sp.balcony[bay] && f >= sp.balconyFrom && f <= sp.balconyTo;
+                        if (!balconyHere && r.NextDouble() < blankBayChance) continue;
                         if (sp != null && FacadeBayTaken(sp, bay, f)) continue;   // a bay window or a shopfront is here
 
                         float floorBase = f == 0 ? c.y0 : c.y0 + groundFloorHeight + (f - 1) * floorHeight;
                         float floorH = f == 0 ? groundFloorHeight : floorHeight;
-                        DecorPiece wp = (f == 0 && archGround && c.arched.width <= bw - 0.6f) ? c.arched : main;
+                        if (balconyHere && balconyDoor != null)
+                        {
+                            // a balcony (also a French one) is reached through a door: a glazed door standing on the floor of this storey
+                            float dgd = f == 0 ? sp.dg0 : sp.dgUp;
+                            float rd = WindowReveal(fc);
+                            Vector3 pd = DecorPoint(s, u, floorBase + 0.02f);
+                            Bounds bf = DecorFrameBounds(balconyDoor, pd, s.normal, true);
+                            bool inD = PlaceInWall(index, s, balconyDoor, pd, bf, rd, dgd, true, false, 0f, Group());
+                            c.nDoor++;
+                            if (fc != null) FacadeWindow(fc, sp, s, bay, bf, balconyDoor, f, dgd, inD ? rd : 0f, floorBase, true);
+                            continue;
+                        }
+                        DecorPiece wp = (f == 0 && archedHere != null) ? archedHere : main;
                         float sill = Mathf.Clamp(floorH - 0.45f - wp.height, 0.25f, f == 0 ? 1.1f : 0.9f);
                         float yc = floorBase + sill + wp.height * 0.5f;
 
                         bool pair = pairs && wp.width < 1.05f && bw - 0.5f >= 2f * wp.width + 0.12f;
                         float off = pair ? wp.width * 0.5f + 0.06f : 0f;
-                        float dgw = sp == null ? 0f : (f == 0 ? sp.dg0 : sp.dgUp);   // how far the window stands out (stone base, battens)
-                        Vector3 shift = s.normal * dgw;
-                        PlaceDecor(wp, Group(), DecorPoint(s, u - off, yc) + shift, s.normal, false);
+                        float dgw = sp == null ? 0f : (f == 0 ? sp.dg0 : sp.dgUp);   // the face of the wall here (stone base, battens)
+                        float reveal = WindowReveal(fc);
+                        // set into the wall (a hole with a reveal); where it does not fit it stands on the wall as before
+                        Vector3 pa = DecorPoint(s, u - off, yc);
+                        Bounds span = DecorFrameBounds(wp, pa, s.normal, false);
+                        bool allIn = PlaceInWall(index, s, wp, pa, span, reveal, dgw, false, false, 0f, Group());
+                        if (!allIn && fc != null) FStandIn(fc, s, span, dgw);   // no hole: a pane of glass for far away
                         c.nWin++;
                         if (pair)
                         {
-                            PlaceDecor(wp, Group(), DecorPoint(s, u + off, yc) + shift, s.normal, false);
+                            Vector3 pb = DecorPoint(s, u + off, yc);
+                            Bounds fb = DecorFrameBounds(wp, pb, s.normal, false);
+                            bool inB = PlaceInWall(index, s, wp, pb, fb, reveal, dgw, false, false, 0f, Group());
+                            if (!inB && fc != null) FStandIn(fc, s, fb, dgw);
                             c.nWin++;
+                            span.Encapsulate(fb);
+                            allIn = allIn && inB;
                         }
-                        if (fc != null) FacadeWindow(fc, sp, s, bay, u, yc, wp, pair ? 2f * wp.width + 0.12f : wp.width, f, dgw, floorBase);
+                        if (fc != null) FacadeWindow(fc, sp, s, bay, span, wp, f, dgw, allIn ? reveal : 0f, floorBase, false);
                     }
                 }
 
                 if (fc != null && sp.erker != null && sp.erker[bay]) FacadeErker(fc, sp, s, u, c, main, Group());
             }
 
-            if (fc != null) FacadeSegEnd(fc, sp, s, door1);   // shopfront, downspouts
+            if (fc != null) FacadeSegEnd(fc, sp, s, door1, true);   // shopfront, stone base, battens, downspouts
         }
 
         if (fc != null) FacadeEnd(fc, c, Group());   // dormers, top storey, and the meshes

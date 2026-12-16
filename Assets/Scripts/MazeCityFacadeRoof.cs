@@ -121,9 +121,12 @@ public partial class MazeCityGenerator
                 float yf;
                 DecorSeg face = FDormer(fc, ri, side, sc, a, hd, wd, tanphi, gh, out yf);
                 float yc = yf + 0.2f + wp.height * 0.5f;
-                PlaceDecor(wp, group, DecorPoint(face, u, yc), face.normal, false);
+                Vector3 dp = DecorPoint(face, u, yc);
+                Bounds fr = DecorFrameBounds(wp, dp, face.normal, false);   // the sill and lintel go right round the frame
+                PlaceDecor(wp, group, dp, face.normal, false);
                 c.nWin++;
-                FDress(fc, face, u, yc, wp.width, wp.height, 9, 0f, false);
+                FDress(fc, face, face.xFace ? fr.min.z : fr.min.x, face.xFace ? fr.max.z : fr.max.x, fr.min.y, fr.max.y, 9, 0f, 0f, false, 0f, false, false);
+                FStandIn(fc, face, fr, 0f);   // glass for far away, where the window model is switched off
                 facadeDormers++;
             }
         }
@@ -153,7 +156,9 @@ public partial class MazeCityGenerator
             for (int i = 0; i < n; i++)
             {
                 float u = centre - hl + 0.8f + (i + 0.5f) * span;
-                PlaceDecor(wp, group, DecorPoint(face, u, ya + 1.5f), face.normal, false);
+                Vector3 ap = DecorPoint(face, u, ya + 1.5f);
+                PlaceDecor(wp, group, ap, face.normal, false);
+                FStandIn(fc, face, DecorFrameBounds(wp, ap, face.normal, false), 0f);
                 c.nWin++;
             }
         }

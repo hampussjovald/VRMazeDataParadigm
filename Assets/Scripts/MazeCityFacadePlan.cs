@@ -4,16 +4,14 @@ using UnityEngine;
 // Facade details, part 2: which wall and which bay of a building gets what. The pieces themselves are in MazeCityFacades.cs.
 // MazeCityDecor.cs calls these while it puts the windows and doors on a building:
 //   FacadeBegin     once per building: style, mesh, random stream
-//   FacadeSegBegin  per free wall: stone base, belt course, cornice, battens; tells how far the windows stand out of the wall
+//   FacadeSegBegin  per free wall: cornice and belt course; tells how far the face of the wall stands out (stone base, battens)
 //   FacadePlan      per free wall: where the bay windows, the balconies and the shopfront go
 //   FacadeBayTaken  true where a bay window or a shopfront takes the place of a window
-//   FacadeWindow    sill, lintel and balcony of one window
-//   FacadeDoor      the frame around the door
-//   FacadeErker     the bay window of one bay
-//   FacadeSegEnd    shopfront and downspouts of a wall
+//   FacadeWindow    sill, surround and balcony of one window, fitted to its frame (and to its hole when it is set into the wall)
+//   FacadeDoor      the frame around the door: pilasters and a hood, or an arch with a fan light, and the step
+//   FacadeSegEnd    shopfront, stone base and battens (both cut around the holes of the windows and doors), downspouts
 //   FacadeEnd       dormers and the zinc top storey (MazeCityFacadeRoof.cs), then the meshes
-// The wall details of a building are one mesh in its Decor group (switched off with the windows when the building is far away);
-// the roof details (dormers, top storey) are another mesh that stays on, so the roofs do not change when the player walks.
+// The wall details of a building are one mesh in its Decor group; the roof details (dormers, top storey) are another mesh.
 public partial class MazeCityGenerator
 {
     sealed class FacadeCtx
@@ -49,6 +47,11 @@ public partial class MazeCityGenerator
         public bool balconyFull;
         public int shopA = -1, shopB = -1;
         public bool shopAwning;
+        public bool baseOn, baseL, baseR;   // a rusticated stone base (made at the end of the wall, around the holes)
+        public bool battens;                // vertical boards (made at the end of the wall, around the holes)
+        public bool doorPlaced;             // the door of this wall: where its frame is and how deep it sits (0 = on the wall)
+        public Bounds doorFrame;
+        public float doorReveal;
     }
 
     Material FWallMaterial(Lot a)
@@ -154,7 +157,7 @@ public partial class MazeCityGenerator
         return false;
     }
 
-    // Cornice, stone base, belt course and battens of one free wall
+    // Cornice and belt course of one free wall; the stone base and the battens are only planned here (FacadeSegEnd makes them)
     FSegPlan FacadeSegBegin(FacadeCtx fc, int si)
     {
         DecorSeg s = fc.segs[si];
@@ -169,14 +172,16 @@ public partial class MazeCityGenerator
 
         if (fc.hasBase && sp.street)
         {
-            bool baseL = FCornerOpen(fc, s, false, true), baseR = FCornerOpen(fc, s, true, true);
-            FBase(fc, s, fc.y0 + groundFloorHeight - 0.14f, baseL ? FBaseDepth : 0f, baseR ? FBaseDepth : 0f);
-            FBelt(fc, s, fc.y0 + groundFloorHeight, s.lo - (baseL ? 0.15f : 0f), s.hi + (baseR ? 0.15f : 0f), !baseL, !baseR);
+            // the base itself is made in FacadeSegEnd, when the holes of the windows and the door are known
+            sp.baseOn = true;
+            sp.baseL = FCornerOpen(fc, s, false, true);
+            sp.baseR = FCornerOpen(fc, s, true, true);
+            FBelt(fc, s, fc.y0 + groundFloorHeight, s.lo - (sp.baseL ? 0.15f : 0f), s.hi + (sp.baseR ? 0.15f : 0f), !sp.baseL, !sp.baseR);
             sp.dg0 = FBaseDepth;
         }
         if (fc.style == FStyle.Modern && sp.street)
         {
-            FBattens(fc, s, fc.yTop - 0.1f);
+            sp.battens = true;   // made in FacadeSegEnd, around the holes
             sp.dg0 = FModernOut;
             sp.dgUp = FModernOut;
         }
@@ -281,21 +286,37 @@ public partial class MazeCityGenerator
         return false;
     }
 
-    // Sill, lintel and balcony of the window (or pair of windows, span = their width) at u on floor f
-    void FacadeWindow(FacadeCtx fc, FSegPlan sp, DecorSeg s, int bay, float u, float yc, DecorPiece wp, float span, int f, float dgw, float floorBase)
+    // Sill, surround and balcony of the window (or pair of windows, or balcony door) on floor f. frame = where the frame (or the
+    // two frames) is (generator space), dg = the face of the wall there, reveal = how deep it sits in the wall (0 = on the wall),
+    // door = a balcony door (it has a threshold instead of a stone sill).
+    void FacadeWindow(FacadeCtx fc, FSegPlan sp, DecorSeg s, int bay, Bounds frame, DecorPiece wp, int f, float dg, float reveal, float floorBase, bool door)
     {
-        FDress(fc, s, u, yc, span, wp.height, f, dgw, wp.arched);
+        float u0 = (s.xFace ? frame.min.z : frame.min.x) + OpeningInset, u1 = (s.xFace ? frame.max.z : frame.max.x) - OpeningInset;
+        float y0 = frame.min.y + OpeningInset, y1 = frame.max.y - OpeningInset;
+        bool onBase = f == 0 && sp.baseOn;
+        FDress(fc, s, u0, u1, y0, y1, f, dg, reveal, wp.arched, wp.archRise, onBase, door);
         if (sp.balcony == null || !sp.balcony[bay] || f < sp.balconyFrom || f > sp.balconyTo) return;
         bool modern = fc.style == FStyle.Modern;
+        float u = (u0 + u1) * 0.5f, span = u1 - u0;
         float w = sp.balconyFull ? Mathf.Min(sp.bw - 0.3f, modern ? 3f : 2.4f) : span + 0.5f;
-        FBalcony(fc, s, u, floorBase, w, modern ? 1.45f : 0.85f, dgw, sp.balconyFull);
+        FBalcony(fc, s, u, floorBase, w, modern ? 1.45f : 0.85f, dg, sp.balconyFull);
     }
 
-    // The frame around a door (the shopfront has its own)
-    void FacadeDoor(FacadeCtx fc, FSegPlan sp, DecorSeg s, float u, DecorPiece door)
+    // Is the portal of this door an arch (with a fan light over the door)? Big portal doors and modern houses: no.
+    bool FPortalArch(FacadeCtx fc, DecorPiece door)
     {
-        if (fc.plain || sp.shopA >= 0) return;
-        FPortal(fc, s, u, door.width, door.height, sp.dg0);
+        if (fc.plain || door == null || door.width > 1.9f) return false;
+        if (fc.style == FStyle.Jugend) return true;
+        return fc.style == FStyle.Stone && fc.r.NextDouble() < 0.4;
+    }
+
+    // The frame around a door (the shopfront has its own). frame = the door's frame, reveal = how deep it sits (0 = on the wall).
+    void FacadeDoor(FacadeCtx fc, FSegPlan sp, DecorSeg s, DecorPiece door, Bounds frame, float reveal, bool arch)
+    {
+        if (sp.shopA >= 0) return;
+        float u0 = (s.xFace ? frame.min.z : frame.min.x) + OpeningInset, u1 = (s.xFace ? frame.max.z : frame.max.x) - OpeningInset;
+        float yTop = frame.max.y - OpeningInset;
+        FPortal(fc, s, u0, u1, yTop, sp.dg0, reveal, arch, fc.plain || door.width > 1.9f, sp.baseOn);
     }
 
     // The bay window of one bay: body, railing on top, and its windows (on the front and on the two slanted sides)
@@ -309,9 +330,17 @@ public partial class MazeCityGenerator
         FErkerRailing(fc, s, outline, yTop);
         facadeErkers++;
 
-        DecorPiece front = FPickWindow(c, fc.r, 1.0f, 1.5f, 0.9f);
-        if (front == null && main != null && !main.arched && main.width <= fw - 0.3f) front = main;
+        // the front gets the windows of the house where they fit, the slanted sides narrow ones at the same height
+        DecorPiece front = (main != null && !main.arched && main.width <= fw - 0.3f) ? main : null;
+        if (front == null)
+        {
+            front = FPickWindow(c, fc.r, 1.0f, 1.5f, 0.9f);
+            float kf = FitScale(front, decorWindowHeight, fw - 0.3f, floorHeight - 0.7f, false);
+            if (kf > 0f) front = ScaledPiece(front, kf);
+        }
         DecorPiece side = FPickWindow(c, fc.r, 1.0f, 1.5f, 0.58f);
+        float ks = FitScale(side, decorWindowHeight, 0.58f, floorHeight - 0.7f, false);
+        if (ks > 0f) side = ScaledPiece(side, ks);
         Vector3 uu = FU(s);
         Vector3 nLeft = (s.normal - uu).normalized, nRight = (s.normal + uu).normalized;
         for (int f = 1; f <= sp.erkerFloors; f++)
@@ -324,13 +353,18 @@ public partial class MazeCityGenerator
                 if (2f * front.width + 0.12f <= fw - 0.1f)
                 {
                     float off = front.width * 0.5f + 0.06f;
-                    PlaceDecor(front, group, DecorPoint(s, u - off, yc) + s.normal * dep, s.normal, false);
-                    PlaceDecor(front, group, DecorPoint(s, u + off, yc) + s.normal * dep, s.normal, false);
+                    Vector3 pl = DecorPoint(s, u - off, yc) + s.normal * dep, pr = DecorPoint(s, u + off, yc) + s.normal * dep;
+                    PlaceDecor(front, group, pl, s.normal, false);
+                    PlaceDecor(front, group, pr, s.normal, false);
+                    FStandIn(fc, s, DecorFrameBounds(front, pl, s.normal, false), dep);   // glass for far away (the models are switched off there)
+                    FStandIn(fc, s, DecorFrameBounds(front, pr, s.normal, false), dep);
                     c.nWin += 2;
                 }
                 else
                 {
-                    PlaceDecor(front, group, DecorPoint(s, u, yc) + s.normal * dep, s.normal, false);
+                    Vector3 pm = DecorPoint(s, u, yc) + s.normal * dep;
+                    PlaceDecor(front, group, pm, s.normal, false);
+                    FStandIn(fc, s, DecorFrameBounds(front, pm, s.normal, false), dep);
                     c.nWin++;
                 }
             }
@@ -346,17 +380,22 @@ public partial class MazeCityGenerator
         }
     }
 
-    // Shopfront and downspouts of one wall; door = the door model of this wall (or null)
-    void FacadeSegEnd(FacadeCtx fc, FSegPlan sp, DecorSeg s, DecorPiece door)
+    // The end of one wall: shopfront, stone base and battens (around the holes of the windows and doors), downspouts.
+    // door = the door model of this wall (or null), bays = the wall had room for windows.
+    void FacadeSegEnd(FacadeCtx fc, FSegPlan sp, DecorSeg s, DecorPiece door, bool bays)
     {
-        if (sp.shopA >= 0 && door != null)
+        if (sp == null) return;
+        if (bays && sp.shopA >= 0 && door != null && sp.doorPlaced)
         {
             float u0 = sp.start + sp.shopA * sp.bw + 0.15f;
             float u1 = sp.start + (sp.shopB + 1) * sp.bw - 0.15f;
-            float ud = sp.start + (sp.doorBay + 0.5f) * sp.bw;
-            FShop(fc, s, u0, u1, ud, door.width, sp.dg0, sp.shopAwning);
+            FShop(fc, sp, s, u0, u1, sp.dg0, sp.shopAwning);
         }
-        if (fc.plain || !sp.street) return;
+        var holes = new List<WallOpening>();
+        WallOpeningsOn(fc.index, s, holes);
+        if (sp.baseOn) FBase(fc, s, fc.y0 + groundFloorHeight - 0.14f, sp.baseL ? FBaseDepth : 0f, sp.baseR ? FBaseDepth : 0f, holes);
+        if (sp.battens) FBattens(fc, s, fc.yTop - 0.1f, holes);
+        if (!bays || fc.plain || !sp.street) return;
         float top = fc.yTop - FCorniceDrop(fc) - 0.2f;
         if (fc.r.NextDouble() < 0.85) FDownspout(fc, s, s.hi - 0.28f, top);
         if (FCornerOpen(fc, s, false, false) && fc.r.NextDouble() < 0.5) FDownspout(fc, s, s.lo + 0.28f, top);
@@ -366,7 +405,8 @@ public partial class MazeCityGenerator
     void FacadeEnd(FacadeCtx fc, DecorCtx c, Transform group)
     {
         if (!fc.noExtras && dormersEnabled && fc.roof != null) FacadeRoofDetails(fc, c, group);
-        FacadeBuildMesh(fc, fc.m, group, "Facade");
+        // the details are not in the group of the window and door models: they stay when the models far away are switched off
+        FacadeBuildMesh(fc, fc.m, c.decorRoot, "Facade_" + (fc.index + 1));
         FacadeBuildMesh(fc, fc.mr, c.decorRoot, "FacadeRoof_" + (fc.index + 1));
     }
 
