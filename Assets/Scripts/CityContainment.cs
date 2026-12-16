@@ -21,6 +21,7 @@ public class CityContainment : MonoBehaviour
         if (maze == null) return;
 
         Bounds b = maze.CityBounds;
+        if (b.size.x <= 2f * Inset || b.size.z <= 2f * Inset) return;
         Vector3 p = transform.position;
         Vector3 q = p;
 

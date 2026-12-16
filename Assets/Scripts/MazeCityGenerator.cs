@@ -150,6 +150,7 @@ public partial class MazeCityGenerator : MonoBehaviour
         BuildShape();   // outline of the city and start tile
         BuildAxes();    // needs the start tile: the streets the player starts on are main streets
 
+        CacheCityLimits();
         ClearScene();
         CarveMaze();
         AnalyseLayout();
@@ -615,6 +616,7 @@ public partial class MazeCityGenerator : MonoBehaviour
         CreateBoundaryWalls();
         BuildAlleyDetails();   // dark wet alleys: floor, lamps, clutter, steam
 
+        if (Application.isPlaying) PrepareStreetLighting(buildings, road);
         if (Application.isPlaying)
             StaticBatchingUtility.Combine(buildings.gameObject); // fewer draw calls, important on standalone VR
     }

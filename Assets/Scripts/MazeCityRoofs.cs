@@ -57,6 +57,7 @@ public partial class MazeCityGenerator
         public RoofKind kind;
         public bool alongX;
         public float cx, cz, hl, hw, yb;
+        public float monoRise;      // signed towards the high side
         public float rise;          // height of the ridge above the eave
         public float lowRise;       // height of the steep part (mansard) or of the whole slope
         public float lowRun;        // how far in the steep part goes (mansard) or half the width
@@ -359,6 +360,219 @@ public partial class MazeCityGenerator
         }
         roofKindCount[(int)kind]++;
 
+        // Carry the masonry courses straight up into gables and parapets.
+        // Chimneys have their own footprint and are mapped separately below.
+        if (tileTextures && wallMetres > 0f)
+        {
+            var wrap = new WallWrap(dx, dz, ShellRadius(dx, dz), wallMetres, wallMat, new Vector3(cx, yb, cz));
+            foreach (int vertex in m.wallTris)
+            {
+                Vector3 n = m.n[vertex], p = m.v[vertex];
+                if (Mathf.Abs(n.y) > 0.5f) continue;
+                float u = Mathf.Abs(n.x) > 0.5f ? p.z - cz : p.x - cx;
+                m.uv[vertex] = wrap.Face(u, p.y, n);
+            }
+        }
+
+        // Keep the edge continuous even above a blind wall with no facade
+        // details. Flat roofs use the same folded edge over the parapet.
+        if (decorEnabled && facadeDetailsEnabled)
+        {
+            bool flat = kind == RoofKind.Flat;
+            bool coping = flat && parapetHeight > 0.05f && W > 0.9f && L > 0.9f;
+            bool wrapEnds = flat || kind == RoofKind.Hip;
+            float height = yb + (coping ? parapetHeight : flat ? 0.02f : 0f);
+            float inside = coping ? -0.275f : 0f;
+            float outside = flat ? 0.046f : !ordinary ? 0.19f :
+                fst == FStyle.Stone ? 0.41f : fst == FStyle.Jugend ? 0.32f : 0.19f;
+            for (int axis = 0; axis < (wrapEnds ? 2 : 1); axis++)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                bool high = kind == RoofKind.Mono && side == (highPlus ? 1 : -1);
+                Vector3 Edge(int end, float depth, float lift)
+                {
+                    float y = height + (high ? riseMono : 0f) + lift;
+                    float extension = wrapEnds ? depth : 0.158f;
+                    return axis == 0 ? RP(end * (hl + extension), y, side * (hw + depth))
+                                     : RP(side * (hl + depth), y, end * (hw + extension));
+                }
+                Vector3 normal = axis == 0 ? RD(0,0,side) : RD(side,0,0);
+                void Strip(float a, float h, float b, float k, Vector3 hint)
+                {
+                    RoofQuad(hint, Edge(-1,a,h), Edge(1,a,h), Edge(1,b,k), Edge(-1,b,k));
+                }
+                // The eave apron covers the full width of the verge. Fold
+                // the projecting edge back under itself to make a drip hem.
+                float nose = outside - 0.022f;
+                Strip(inside,0.072f,nose,0.054f,Vector3.up);
+                Strip(nose,0.054f,outside,0.040f,normal + Vector3.up);
+                Strip(outside,0.040f,outside,0.012f,normal);
+                Strip(outside,0.012f,nose,0.012f,Vector3.down);
+                Strip(nose,0.012f,inside,0f,Vector3.down);
+                Strip(inside,0f,inside,0.072f,-normal);
+                if (!wrapEnds)
+                    for (int end = -1; end <= 1; end += 2)
+                    {
+                        Vector3 face = RD(end,0,0);
+                        RoofQuad(face, Edge(end,inside,0f), Edge(end,nose,0.012f),
+                                 Edge(end,nose,0.054f), Edge(end,inside,0.072f));
+                        RoofQuad(face, Edge(end,nose,0.012f), Edge(end,outside,0.012f),
+                                 Edge(end,outside,0.040f), Edge(end,nose,0.054f));
+                    }
+            }
+        }
+
+        // Use the existing roof submesh for folded sheet seams and the exposed
+        // lower lips of overlapping tile courses. No extra renderers or colliders.
+        if (facadeDetailsEnabled && decorEnabled && kind != RoofKind.Flat)
+        {
+            string finish = runtimeRoofMats[matIndex].name;
+            bool sheet = finish.IndexOf("Sheet", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            bool courses = roofTileIdx.Contains(matIndex) || finish.IndexOf("Slate", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+            // A folded verge with a drip, recessed fascia and soffit. Adjacent
+            // lengths share the same cross-section at the ridge and pitch break.
+            void Verge(float lowT, float lowY, float highT, float highY, bool foot, bool crest)
+            {
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    Vector3 P(float outwards, float lift, bool high) =>
+                        RP(end * (hl + outwards), (high ? highY : lowY) + lift, high ? highT : lowT);
+                    Vector3 outward = RD(end, 0, 0);
+                    Vector3 run = RD(0, 0, Mathf.Sign(highT - lowT));
+                    void Fold(float x, float y, float nextX, float nextY, Vector3 facing)
+                    {
+                        RoofQuad(facing, P(x,y,false), P(nextX,nextY,false), P(nextX,nextY,true), P(x,y,true));
+                    }
+                    Fold(0, 0, 0.145f, 0.025f, Vector3.up);
+                    Fold(0.145f, 0.025f, 0.158f, 0.009f, outward + Vector3.up);
+                    Fold(0.158f, 0.009f, 0.158f, -0.035f, outward);
+                    Fold(0.158f, -0.035f, 0.108f, -0.035f, Vector3.down);
+                    Fold(0.108f, -0.035f, 0.108f, -0.132f, outward);
+                    Fold(0.108f, -0.132f, 0.125f, -0.145f, outward + Vector3.up);
+                    Fold(0.125f, -0.145f, 0.125f, -0.165f, outward);
+                    Fold(0.125f, -0.165f, 0, -0.165f, Vector3.down);
+                    void Close(bool high)
+                    {
+                        Vector3 face = high ? run : -run;
+                        // Below the eave cap the folded trim returns around the corner.
+                        RoofQuad(face, P(0,0,high), P(0.158f,0,high), P(0.158f,-0.035f,high), P(0,-0.035f,high));
+                        RoofQuad(face, P(0,-0.035f,high), P(0.108f,-0.035f,high), P(0.108f,-0.132f,high), P(0,-0.132f,high));
+                        RoofQuad(face, P(0,-0.132f,high), P(0.108f,-0.132f,high), P(0.125f,-0.145f,high), P(0,-0.145f,high));
+                        RoofQuad(face, P(0,-0.145f,high), P(0.125f,-0.145f,high), P(0.125f,-0.165f,high), P(0,-0.165f,high));
+                    }
+                    if (foot) Close(false);
+                    if (crest) Close(true);
+                }
+            }
+
+            void DressSlope(float lowT, float lowY, float highT, float highY, float topHalf, bool hipEnd = false)
+            {
+                if (kind != RoofKind.Hip)
+                    Verge(lowT, lowY, highT, highY, lowY == yb, kind == RoofKind.Mono);
+                float baseHalf = hipEnd ? hw : hl;
+                Vector3 Across(float s, float y, float t) => hipEnd ? RD(t, y, s) : RD(s, y, t);
+                Vector3 slope = Across(0f, highY - lowY, highT - lowT);
+                Vector3 normal = Across(0f, Mathf.Abs(highT - lowT), Mathf.Sign(lowT - highT) * (highY - lowY)).normalized;
+                Vector3 Point(float s, float t) => RP(0f, 0f, 0f) + Across(s, Mathf.Lerp(lowY, highY, t), Mathf.Lerp(lowT, highT, t));
+                if (sheet)
+                {
+                    int bays = Mathf.Max(2, Mathf.RoundToInt(2f * baseHalf / 0.58f));
+                    for (int j = 1; j < bays; j++)
+                    {
+                        float pos = baseHalf * (2f * j / bays - 1f);
+                        float end = Mathf.Abs(pos) <= topHalf ? 1f : (baseHalf - Mathf.Abs(pos) - 0.02f) / (baseHalf - topHalf);
+                        Vector3 foot = Point(pos, 0f), head = Point(pos, end);
+                        Vector3 lip = normal * 0.037f;
+                        for (int sign = -1; sign <= 1; sign += 2)
+                        {
+                            Vector3 edge = Across(sign * 0.014f, 0f, 0f);
+                            RoofQuad(edge, foot + edge, head + edge, head + lip, foot + lip);
+                        }
+                    }
+                }
+                else if (courses)
+                {
+                    int rows = Mathf.Max(2, Mathf.RoundToInt(slope.magnitude / 0.33f));
+                    for (int j = 1; j < rows; j++)
+                    {
+                        float t = (float)j / rows;
+                        float half = Mathf.Lerp(baseHalf, topHalf, t + 0.075f / slope.magnitude) - 0.02f;
+                        if (half <= 0f) continue;
+                        Vector3 a0 = Point(-half, t), b0 = Point(half, t);
+                        // A few millimetres of variation between laid courses.
+                        // Pin both ends of each row and close the exposed edges.
+                        float lift = (roofTileIdx.Contains(matIndex) ? 0.022f : 0.013f)
+                                   + 0.003f * Mathf.Sin(j * 2.371f + cx + cz);
+                        Vector3 lip = normal * lift, lap = slope.normalized * 0.075f;
+                        RoofQuad(-slope, a0, b0, b0 + lip, a0 + lip);
+                        RoofQuad(normal, a0 + lip, b0 + lip, b0 + lap, a0 + lap);
+                        RoofTri(a0 - b0, a0, a0 + lip, a0 + lap);
+                        RoofTri(b0 - a0, b0, b0 + lip, b0 + lap);
+                    }
+                }
+            }
+
+            if (kind == RoofKind.Mono)
+                DressSlope(highPlus ? -hw : hw, yb, highPlus ? hw : -hw, yb + riseMono, hl);
+            else for (int side = -1; side <= 1; side += 2)
+            {
+                if (kind == RoofKind.Hip)
+                    DressSlope(side * hl, yb, side * ridgeHalf, yb + rise, 0f, true);
+                if (kind == RoofKind.Mansard)
+                    DressSlope(side * hw, yb, side * (hw - mRun), yb + mHLow, hl);
+                DressSlope(side * (hw - mRun), yb + mHLow, 0f, yb + rise, ridgeHalf);
+                if (ridgeHalf > 0.1f)
+                {
+                    float crown = yb + rise;
+                    // Close the ridge into both pitches. Clay has a rolled
+                    // crown, sheet and slate a narrower folded standing cap.
+                    bool clay = roofTileIdx.Contains(matIndex);
+                    float radius = clay ? 0.128f : 0.085f;
+                    float drop = radius * (rise - mHLow) / (hw - mRun);
+                    // Carry the cap past the bargeboards and turn its end
+                    // down over the joint between the two sloping fascias.
+                    bool gable = kind != RoofKind.Hip;
+                    float reach = ridgeHalf + (gable ? 0.18f : 0f);
+                    int segments = clay ? 7 : 2;
+                    Vector3 Cap(float s, int k)
+                    {
+                        float t = (float)k / segments;
+                        float u = clay ? Mathf.Sin(t * Mathf.PI * 0.5f) : t;
+                        float lift = clay ? 0.105f * Mathf.Cos(t * Mathf.PI * 0.5f) : 0.067f * (1f - t * t);
+                        return RP(s, crown + lift - drop * u, side * radius * u);
+                    }
+                    for (int k = 0; k < segments; k++)
+                    {
+                        Vector3 upSlope = RD(0, 1, side);
+                        RoofQuad(upSlope, Cap(-reach, k), Cap(reach, k), Cap(reach, k + 1), Cap(-reach, k + 1));
+                        for (int end = -1; end <= 1; end += 2)
+                        {
+                            float e = end * reach;
+                            Vector3 face = RD(end, 0, 0);
+                            Vector3 hub = RP(e, crown - (gable ? 0.083f : 0f), 0);
+                            RoofTri(face, hub, Cap(e, k), Cap(e, k + 1));
+                            if (!gable) continue;
+                            // Raised folded collar follows the whole crown.
+                            Vector3 Rim(float x, int j) => Cap(e - end * x, j) + Vector3.up * 0.014f;
+                            RoofQuad(face, Cap(e,k), Rim(0,k), Rim(0,k+1), Cap(e,k+1));
+                            RoofQuad(upSlope, Rim(0,k), Rim(0.044f,k), Rim(0.044f,k+1), Rim(0,k+1));
+                            RoofQuad(-face, Rim(0.044f,k), Cap(e-end*0.044f,k), Cap(e-end*0.044f,k+1), Rim(0.044f,k+1));
+                            if (k + 1 == segments)
+                            {
+                                Vector3 edge = Cap(e,segments);
+                                Vector3 lower = edge - Vector3.up * 0.083f;
+                                RoofTri(face, hub, edge, lower);
+                                Vector3 back = -face * 0.08f;
+                                RoofQuad(Vector3.down, hub, lower, lower + back, hub + back);
+                                RoofQuad(RD(0,0,side), lower, Rim(0,segments), Rim(0.044f,segments), lower + back);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // chimneys stand on the ridge, their foot is buried in the roof
         if ((kind == RoofKind.Gable || kind == RoofKind.Hip || kind == RoofKind.Mansard) && roofRng.NextDouble() < chimneyChance)
         {
@@ -369,7 +583,41 @@ public partial class MazeCityGenerator
                 float s;
                 if (count == 1) s = Mathf.Lerp(-span, span, (float)roofRng.NextDouble());
                 else s = (k == 0 ? -1f : 1f) * span * Mathf.Lerp(0.4f, 1f, (float)roofRng.NextDouble());
-                RBox(s - 0.35f, s + 0.35f, yb + rise - 0.5f, yb + rise + 1f, -0.35f, 0.35f);
+                float top = yb + rise + 1f;
+                float bottom = yb + rise - Mathf.Max(0.5f, 0.40f * (rise - mHLow) / (hw - mRun));
+                if (facadeDetailsEnabled && decorEnabled)
+                {
+                    // One continuous shell instead of a shaft passing through
+                    // two boxes and a second roof surface just 5 mm above them.
+                    float radius = 0.35f, level = bottom;
+                    void Course(float next, float height, bool metal = false)
+                    {
+                        for (int side = -1; side <= 1; side += 2)
+                        for (int axis = 0; axis < 2; axis++)
+                        {
+                            Vector3 Point(float r, float y, int sign) => axis == 0
+                                ? RP(s + side * r, y, sign * r) : RP(s + sign * r, y, side * r);
+                            Vector3 normal = axis == 0 ? RD(side,0,0) : RD(0,0,side);
+                            if (height == level) normal = next > radius ? Vector3.down : Vector3.up;
+                            AddRoofPoly(m, new[] { Point(radius, level, -1), Point(radius, level, 1),
+                                Point(next, height, 1), Point(next, height, -1) },
+                                normal, !metal, metal ? roofMetres : wallMetres);
+                        }
+                        radius = next;
+                        level = height;
+                    }
+                    Course(0.35f, top - 0.20f);
+                    Course(0.39f, level);
+                    Course(0.39f, top - 0.12f);
+                    Course(0.37f, top - 0.10f);
+                    Course(0.37f, top - 0.065f);
+                    Course(0.435f, level, true);
+                    Course(0.435f, top + 0.018f, true);
+                    Course(0.395f, top + 0.045f, true);
+                    RoofQuad(Vector3.up, RP(s-radius,level,-radius), RP(s+radius,level,-radius),
+                             RP(s+radius,level,radius), RP(s-radius,level,radius));
+                }
+                else RBox(s - 0.35f, s + 0.35f, bottom, top, -0.35f, 0.35f);
                 roofChimneys++;
             }
         }
@@ -413,6 +661,7 @@ public partial class MazeCityGenerator
         info.hw = hw;
         info.yb = yb;
         info.rise = rise;
+        info.monoRise = highPlus ? riseMono : -riseMono;
         info.lowRise = kind == RoofKind.Mansard ? mHLow : rise;
         info.lowRun = kind == RoofKind.Mansard ? mRun : hw;
         info.ridgeHalf = ridgeHalf;

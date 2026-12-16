@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 // The look of the whole city. This is another part of MazeCityGenerator (partial class): Generate() calls ApplyLook() when the
 // city is built, in Play mode only. Nothing is changed outside Play mode, so no scene or project file is touched by it.
@@ -10,8 +11,8 @@ using UnityEngine;
 //   - Tone mapping (ACES), a little more contrast, a little less saturation and a faint bloom on the brightest spots, as a global
 //     Volume made in code. Without tone mapping the sun-lit walls clip to flat colours.
 //   - On a PC (and in the Editor) the quality level "Ultra" is used when the current one is another. Only that level has the
-//     Quality URP Config, with HDR, the long sharp shadows and the ambient occlusion that darkens corners, window reveals and
-//     the places under cornices and balconies. The level that was set before is put back when Play mode ends.
+//     Quality URP Config, with HDR and four shadow cascades. Street lighting uses the actual building
+//     footprints, independent of the camera and without screen-space noise.
 //   - The Post Processing tick on the cameras is switched on (it is off on some).
 //   - Wall Variation: each building gets a slightly different shade of its row's wall colour (MazeCityBuildings.cs).
 // Look Enabled = false makes the city render with the scene's own settings.
@@ -30,17 +31,17 @@ public partial class MazeCityGenerator
 
     [Tooltip("Contrast of the colour grade.")]
     [Range(-30f, 30f)]
-    public float lookContrast = 10f;
+    public float lookContrast = 2f;
 
     [Tooltip("Colour saturation of the grade. Negative = more muted, closer to a photo of a grey Swedish day.")]
     [Range(-40f, 20f)]
-    public float lookSaturation = -12f;
+    public float lookSaturation = -6f;
 
     [Tooltip("Strength of the soft glow on the brightest spots (sun on a wall, glass). 0 = no bloom.")]
     [Range(0f, 1f)]
-    public float lookBloom = 0.15f;
+    public float lookBloom = 0f;
 
-    [Tooltip("On a PC (and in the Editor) switch to the quality level Ultra while the game runs: only it has HDR and the ambient occlusion. Not used on Android.")]
+    [Tooltip("On a PC (and in the Editor) switch to the quality level Ultra while the game runs: only it has HDR and the high resolution shadow atlas. Not used on Android.")]
     public bool lookDesktopQuality = true;
 
     [Tooltip("How much the wall colour differs from house to house (0 = every house of a row has exactly the same colour, 1 = about 12 percent lighter or darker).")]
@@ -53,14 +54,187 @@ public partial class MazeCityGenerator
 
     [Tooltip("How strong the light from the sky is on a floor under the open sky (it also stands in for the light thrown back by the sunny walls). Walls get two thirds of it, the undersides of balconies and cornices a third. Lower = darker shadows, more contrast; 0.5 was murky, 0.9 is a sunny day.")]
     [Range(0.1f, 1.5f)]
-    public float lookSkyLight = 0.9f;
+    public float lookSkyLight = 0.94f;
 
     [Tooltip("Strength of the sun. With Look Sky Light 0.9 a wall in the sun is about three times as bright as one in the shade.")]
     [Range(0.5f, 6f)]
-    public float lookSunIntensity = 2.2f;
+    public float lookSunIntensity = 2.45f;
 
     [Tooltip("Reflection probes over the city, rendered once when it is built and the light is set: glass, metal and the sills reflect the streets and the sky. Not on Android.")]
     public bool lookReflections = true;
+
+    [Tooltip("Estimate sky visibility from the generated buildings. Off uses standard URP Lit shading.")]
+    public bool streetLighting = true;
+    [Tooltip("Extra edge smoothing for desktop previews. Headsets use the pipeline's multisampling.")]
+    public bool desktopSmaa = true;
+
+    static readonly Quaternion CitySun = Quaternion.Euler(43f, -34f, 0f);
+    Texture2D streetSky;
+    readonly Dictionary<Material, Material> streetMaterials = new Dictionary<Material, Material>();
+    readonly Dictionary<Texture, (FilterMode filter, int aniso)> cityFiltering = new Dictionary<Texture, (FilterMode, int)>();
+
+    void ReleaseStreetLighting()
+    {
+        foreach (var pair in cityFiltering)
+        {
+            if (pair.Key == null) continue;
+            pair.Key.filterMode = pair.Value.filter;
+            pair.Key.anisoLevel = pair.Value.aniso;
+        }
+        cityFiltering.Clear();
+        foreach (var copy in streetMaterials.Values) Destroy(copy);
+        streetMaterials.Clear();
+        if (streetSky != null)
+        {
+            if (Shader.GetGlobalTexture("_CitySky") == streetSky) Shader.SetGlobalTexture("_CitySky", null);
+            Destroy(streetSky);
+            streetSky = null;
+        }
+    }
+
+    // One static map per city. Use fixed rays, no screen-space sampling,
+    // dithering, history or per-frame raycasts. Units here are generator metres.
+    void BakeStreetSky()
+    {
+        float x0 = xs[0] - 3f, z0 = zs[0] - 3f;
+        float spanX = xs[gw] - x0 + 3f, spanZ = zs[gd] - z0 + 3f;
+        int w = Mathf.Clamp(Mathf.CeilToInt(spanX * 1.8f), 32, 512);
+        int h = Mathf.Clamp(Mathf.CeilToInt(spanZ * 1.8f), 32, 512);
+        float sx = w / spanX, sz = h / spanZ;
+        var heights = new float[w * h];
+        foreach (var shell in wallShells.Values)
+        {
+            Vector3 lo = shell.center - shell.size * 0.5f, hi = lo + shell.size;
+            int left = Mathf.Max(0, Mathf.RoundToInt((lo.x - x0) * sx));
+            int right = Mathf.Min(w, Mathf.RoundToInt((hi.x - x0) * sx));
+            int bottom = Mathf.Max(0, Mathf.RoundToInt((lo.z - z0) * sz));
+            int top = Mathf.Min(h, Mathf.RoundToInt((hi.z - z0) * sz));
+            for (int z = bottom; z < top; z++)
+                for (int x = left; x < right; x++)
+                    heights[z * w + x] = Mathf.Max(heights[z * w + x], hi.y);
+        }
+
+        const int directions = 16;
+        float[] distances = { 0.65f, 1.25f, 2f, 3f, 4.5f, 6f, 8f, 11f, 15f, 20f, 27f, 36f };
+        int steps = distances.Length;
+        var dx = new int[directions * steps];
+        var dz = new int[dx.Length];
+        var sunWeight = new float[directions];
+        Vector3 sun = transform.InverseTransformDirection(CitySun * Vector3.back);
+        for (int i = 0; i < directions; i++)
+        {
+            float angle = i * (2f * Mathf.PI / directions);
+            float a = Mathf.Cos(angle), b = Mathf.Sin(angle);
+            // A facade opposite the sun can return warm light into shade.
+            sunWeight[i] = Mathf.Max(0f, -a * sun.x - b * sun.z);
+            for (int j = 0; j < steps; j++)
+            {
+                dx[i * steps + j] = Mathf.RoundToInt(a * distances[j] * sx);
+                dz[i * steps + j] = Mathf.RoundToInt(b * distances[j] * sz);
+            }
+        }
+
+        var field = new Color[w * h];
+        for (int z = 0; z < h; z++)
+            for (int x = 0; x < w; x++)
+            {
+                float low = 0f, high = 0f, bounce = 0f, proximity = 0f;
+                for (int i = 0; i < directions; i++)
+                {
+                    float slope = 0f, upper = 0f;
+                    for (int j = 0; j < steps; j++)
+                    {
+                        int k = i * steps + j;
+                        int px = x + dx[k], pz = z + dz[k];
+                        if ((uint)px >= (uint)w || (uint)pz >= (uint)h) break;
+                        float roof = heights[pz * w + px];
+                        if (roof <= 0f) continue;
+                        float d = distances[j];
+                        slope = Mathf.Max(slope, (roof - 1.4f) / d);
+                        upper = Mathf.Max(upper, (roof - 10f) / d);
+                        if (j < 3) proximity = Mathf.Max(proximity, 1f - d * 0.4f);
+                        if (upper > 4f) break;
+                    }
+                    // Cosine-weighted sky fraction above the highest obstruction.
+                    low += 1f / (1f + slope * slope);
+                    high += 1f / (1f + upper * upper);
+                    bounce += sunWeight[i] * Mathf.Clamp01(slope) / (1f + 0.12f * slope);
+                }
+                field[z * w + x] = new Color(low / directions, high / directions, 5f * bounce / directions, proximity);
+            }
+
+        // Two small separable tent filters soften the raster edges without
+        // blurring projected sun shadows. Keep contact shading narrow.
+        var temp = new Color[field.Length];
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int k = 0; k < field.Length; k++)
+                temp[k] = k % w == 0 || k % w == w - 1 ? field[k] :
+                    (field[k - 1] + field[k] * 2f + field[k + 1]) * 0.25f;
+            for (int k = 0; k < field.Length; k++)
+                field[k] = k < w || k >= field.Length - w ? temp[k] :
+                    (temp[k - w] + temp[k] * 2f + temp[k + w]) * 0.25f;
+        }
+        streetSky = new Texture2D(w, h, TextureFormat.RGBA32, false, true) {
+            name = "Street sky visibility", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+        };
+        streetSky.SetPixels(field);
+        streetSky.Apply(false, true);
+        Shader.SetGlobalTexture("_CitySky", streetSky);
+        Shader.SetGlobalVector("_CityBounds", new Vector4(x0, z0, 1f / spanX, 1f / spanZ));
+        Shader.SetGlobalMatrix("_CityWorldToLocal", transform.worldToLocalMatrix);
+    }
+
+    void PrepareStreetLighting(Transform buildings, GameObject road)
+    {
+        ReleaseStreetLighting();
+        if (!lookEnabled || !realisticScale || wallShells.Count == 0) return;
+        Shader shader = streetLighting && lookDaylight ? Resources.Load<Shader>("StreetDaylight") : null;
+        if (shader != null && shader.isSupported) BakeStreetSky();
+        else if (streetLighting && lookDaylight) Debug.LogWarning("[MazeCity] Street daylight unavailable, using URP Lit.");
+
+        void Assign(Renderer renderer)
+        {
+            var slots = renderer.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                Material source = slots[i];
+                if (source == null || source.shader.name != "Universal Render Pipeline/Lit" ||
+                    source.GetFloat("_Surface") > 0f || source.IsKeywordEnabled("_ALPHATEST_ON")) continue;
+                if (!streetMaterials.TryGetValue(source, out Material copy))
+                {
+                    foreach (string key in source.GetTexturePropertyNames())
+                    {
+                        Texture tex = source.GetTexture(key);
+                        if (tex == null || tex.mipmapCount < 2 || cityFiltering.ContainsKey(tex)) continue;
+                        cityFiltering.Add(tex, (tex.filterMode, tex.anisoLevel));
+                        tex.filterMode = FilterMode.Trilinear;
+                        tex.anisoLevel = Mathf.Max(tex.anisoLevel, 8);
+                    }
+                    if (streetSky == null) continue;
+                    copy = new Material(source) { shader = shader, name = source.name + " (street)" };
+                    copy.shaderKeywords = System.Array.Empty<string>();
+                    if (source == facadeGlassMaterial || source.name == "DecorGlass") copy.EnableKeyword("CITY_GLASS");
+                    else if (source == roadMaterial) copy.EnableKeyword("CITY_ROAD");
+                    else if (source == sidewalkMaterial) copy.EnableKeyword("CITY_PAVING");
+                    else if (source.name.StartsWith("Facade_Brick")) copy.EnableKeyword("CITY_BRICK");
+                    else if (source.name.StartsWith("Facade_Plaster")) copy.EnableKeyword("CITY_PLASTER");
+                    streetMaterials.Add(source, copy);
+                }
+                slots[i] = copy;
+                changed = true;
+            }
+            if (changed) renderer.sharedMaterials = slots;
+        }
+        Assign(road.GetComponent<Renderer>());
+        foreach (var rend in buildings.GetComponentsInChildren<MeshRenderer>(true)) Assign(rend);
+        Transform decor = root.Find("Decor");
+        if (decor != null)
+            foreach (var rend in decor.GetComponentsInChildren<MeshRenderer>(true)) Assign(rend);
+        if (streetSky != null)
+            Debug.Log($"[MazeCity] street daylight: {streetSky.width}x{streetSky.height}, {streetMaterials.Count} materials");
+    }
 
     GameObject lookObject;
     GameObject lookProbes;
@@ -92,8 +266,8 @@ public partial class MazeCityGenerator
     string ApplyDaylight()
     {
         if (!lookDaylight) return "the scene's own lighting";
-        var up = new Color(0.92f, 0.98f, 1.1f) * lookSkyLight;            // the sky: a little blue
-        var down = new Color(1.05f, 0.98f, 0.88f) * (lookSkyLight * 0.33f);   // light thrown back by the street: a little warm
+        var up = new Color(0.85f, 0.96f, 1.16f) * lookSkyLight;            // the sky: a little blue
+        var down = new Color(1.12f, 0.96f, 0.81f) * (lookSkyLight * 0.33f);   // light thrown back by the street: a little warm
         lookSkyProbe = SkyProbe(up, down);
         RenderSettings.ambientProbe = lookSkyProbe;
 
@@ -107,6 +281,9 @@ public partial class MazeCityGenerator
         string sunText = "no sun found";
         if (sun != null)
         {
+            // Raking afternoon light picks out the reveals and the relief of the stonework.
+            sun.transform.rotation = CitySun;
+            sun.color = new Color(1f, 0.944f, 0.858f);
             sun.intensity = lookSunIntensity;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 1f;
@@ -221,13 +398,27 @@ public partial class MazeCityGenerator
             {
                 var go = new GameObject("Probe_" + i + "_" + j);
                 go.transform.SetParent(lookProbes.transform, false);
-                go.transform.localPosition = new Vector3(x0 + (i + 0.5f) * cx, sidewalkHeight + 2.5f, z0 + (j + 0.5f) * cz);
+                // Capture from a street, keeping the influence boxes on the original grid.
+                Vector3 centre = new Vector3(x0 + (i + 0.5f) * cx, sidewalkHeight + 2.5f, z0 + (j + 0.5f) * cz);
+                Vector3 capture = centre;
+                float best = float.PositiveInfinity;
+                for (int x = 1; x < gw - 1; x++)
+                    for (int z = 1; z < gd - 1; z++)
+                    {
+                        if (!open[x, z]) continue;
+                        Vector3 street = new Vector3((xs[x] + xs[x + 1]) * 0.5f, centre.y, (zs[z] + zs[z + 1]) * 0.5f);
+                        float distance = (street - centre).sqrMagnitude;
+                        if (distance >= best) continue;
+                        best = distance;
+                        capture = street;
+                    }
+                go.transform.localPosition = capture;
                 var probe = go.AddComponent<ReflectionProbe>();
                 probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
                 probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting;
                 probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing;
                 probe.size = new Vector3(cx + 10f, 120f, cz + 10f);
-                probe.center = new Vector3(0f, 45f, 0f);
+                probe.center = centre - capture + Vector3.up * 45f;
                 probe.blendDistance = 5f;
                 probe.boxProjection = false;
                 probe.resolution = 128;
@@ -243,7 +434,7 @@ public partial class MazeCityGenerator
         return made;
     }
 
-    // The Ultra level is the one with the Quality URP Config (HDR, ambient occlusion). Returns the name of the level in use.
+    // The Ultra level is the one with the Quality URP Config (HDR, 4x MSAA). Returns the name of the level in use.
     string SelectDesktopQuality()
     {
         string[] names = QualitySettings.names;
@@ -265,6 +456,7 @@ public partial class MazeCityGenerator
     // The quality level that was set before goes back when the city is destroyed (Play mode ends), so the project settings stay as they were.
     void OnDestroy()
     {
+        ReleaseStreetLighting();
         if (lookQualityBefore < 0) return;
         QualitySettings.SetQualityLevel(lookQualityBefore, true);
         lookQualityBefore = -1;
@@ -288,7 +480,7 @@ public partial class MazeCityGenerator
         {
             var bloom = profile.Add<UnityEngine.Rendering.Universal.Bloom>(true);
             bloom.intensity.Override(lookBloom);
-            bloom.threshold.Override(1f);
+            bloom.threshold.Override(1.35f);
             bloom.scatter.Override(0.6f);
         }
 
@@ -311,7 +503,17 @@ public partial class MazeCityGenerator
             Camera cam = cams[i];
             if (cam == null || cam.cameraType != CameraType.Game) continue;
             var data = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
-            if (data == null || data.renderPostProcessing) continue;
+            if (data == null) continue;
+            if (cam == Camera.main)
+            {
+                cam.allowMSAA = true;
+                if (desktopSmaa && !cam.stereoEnabled && !UnityEngine.XR.XRSettings.enabled)
+                {
+                    data.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                    data.antialiasingQuality = UnityEngine.Rendering.Universal.AntialiasingQuality.High;
+                }
+            }
+            if (data.renderPostProcessing) continue;
             data.renderPostProcessing = true;
             changed++;
         }

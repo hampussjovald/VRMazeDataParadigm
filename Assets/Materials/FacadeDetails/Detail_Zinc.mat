@@ -26,7 +26,6 @@ Material:
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
   - _NORMALMAP
-  - _OCCLUSIONMAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -41,11 +40,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 34112f685fdd2b146950e8188986e21e, type: 3}
+        m_Texture: {fileID: 2800000, guid: 56b3faf03e8899e42975676b98e19a4c, type: 3}
         m_Scale: {x: 0.9, y: 0.9}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: ad51d327afb70624ca1768f44e3cb463, type: 3}
+        m_Texture: {fileID: 2800000, guid: 7d30b880bef0a8740b451e3cbbed11dd, type: 3}
         m_Scale: {x: 0.9, y: 0.9}
         m_Offset: {x: 0, y: 0}
     - _DetailAlbedoMap:
@@ -65,7 +64,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 34112f685fdd2b146950e8188986e21e, type: 3}
+        m_Texture: {fileID: 2800000, guid: 56b3faf03e8899e42975676b98e19a4c, type: 3}
         m_Scale: {x: 0.9, y: 0.9}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
@@ -73,7 +72,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _OcclusionMap:
-        m_Texture: {fileID: 2800000, guid: 639d66759d7c58849b4641585bfb8ec0, type: 3}
+        m_Texture: {fileID: 0}
         m_Scale: {x: 0.9, y: 0.9}
         m_Offset: {x: 0, y: 0}
     - _ParallaxMap:
@@ -103,7 +102,7 @@ Material:
     - _AlphaToMask: 0
     - _Blend: 0
     - _BlendModePreserveSpecular: 1
-    - _BumpScale: 0.3
+    - _BumpScale: 0.16
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
     - _Cull: 2
@@ -124,7 +123,7 @@ Material:
     - _ReceiveShadows: 1
     - _ScreenSpaceReflections: 1
     - _ScreenSpaceReflectionsContributeTransparent: 1
-    - _Smoothness: 0.55
+    - _Smoothness: 0.34
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
     - _SrcBlend: 1
@@ -135,8 +134,8 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 1.0147, g: 1.078, b: 1.1455, a: 1}
-    - _Color: {r: 1.0147, g: 1.078, b: 1.1455, a: 1}
+    - _BaseColor: {r: 0.936, g: 1.025, b: 1.054, a: 1}
+    - _Color: {r: 0.936, g: 1.025, b: 1.054, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []

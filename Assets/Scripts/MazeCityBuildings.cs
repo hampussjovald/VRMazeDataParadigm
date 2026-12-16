@@ -260,16 +260,33 @@ public partial class MazeCityGenerator
             }
     }
 
+    // Unity can restore the scene after a script reload without restoring
+    // multidimensional arrays. Keep the actual local limits independently.
+    Vector4 cityLimits;
+
+    void CacheCityLimits()
+    {
+        CityExtents(out float x0, out float x1, out float z0, out float z1);
+        cityLimits = new Vector4(x0, x1, z0, z1);
+    }
+
     /// <summary>World-space box around everything that is built (the outline of the city). Used by overview cameras.</summary>
     public Bounds CityBounds
     {
         get
         {
-            if (xs == null || zs == null || voidCell == null) return new Bounds(transform.position, Vector3.one * 100f);
-            float x0, x1, z0, z1;
-            CityExtents(out x0, out x1, out z0, out z1);
+            if (cityLimits.y <= cityLimits.x || cityLimits.w <= cityLimits.z)
+            {
+                if (voidCell != null && xs != null && zs != null) CacheCityLimits();
+                else if (xs != null && zs != null && xs.Length > 1 && zs.Length > 1)
+                    cityLimits = new Vector4(xs[0], xs[xs.Length - 1], zs[0], zs[zs.Length - 1]);
+                else return new Bounds(transform.position, Vector3.zero);
+            }
+            float x0 = cityLimits.x, x1 = cityLimits.y, z0 = cityLimits.z, z1 = cityLimits.w;
             var b = new Bounds(transform.TransformPoint(new Vector3(x0, 0f, z0)), Vector3.zero);
             b.Encapsulate(transform.TransformPoint(new Vector3(x1, 0f, z1)));
+            b.Encapsulate(transform.TransformPoint(new Vector3(x0, 0f, z1)));
+            b.Encapsulate(transform.TransformPoint(new Vector3(x1, 0f, z0)));
             return b;
         }
     }

@@ -28,6 +28,7 @@ public partial class MazeCityGenerator
         public Material wallMat;
         public RoofInfo roof;
         public List<DecorSeg> segs;
+        public readonly List<DecorSeg> streetGutters = new List<DecorSeg>();
         public FSegPlan[] plans;
         public Lot lot;
     }
@@ -125,6 +126,7 @@ public partial class MazeCityGenerator
         fc.plans = new FSegPlan[segs.Count];
         fc.wallMat = FWallMaterial(a);
         fc.style = StyleOf(a, fc.wallMat);
+        if (wallShells.TryGetValue(index, out ShellInfo shell)) shell.lining = FSlotMaterial(fc, FTrim);
         fc.plain = a.inner || a.sliver;
         fc.noExtras = fc.plain || a.landmark;
         fc.r = new System.Random(unchecked(seed * 104729 + 977 + index * 7561));   // own random stream: the windows do not change
@@ -136,10 +138,222 @@ public partial class MazeCityGenerator
         fc.awning = fc.r.Next(Mathf.Max(1, fAwning.Length));
         fc.m = new FMesh();
         fc.mr = new FMesh();
+        float width = a.xb - a.xa, depth = a.zb - a.za;
+        fc.m.centre = fc.mr.centre = new Vector3((a.xb + a.xa) * 0.5f, 0f, (a.zb + a.za) * 0.5f);
+        fc.m.wrap = fc.mr.wrap = new WallWrap(width, depth, ShellRadius(width, depth),
+            buildingTextureMetres > 0f ? buildingTextureMetres : 2.2f, fc.wallMat, fc.m.centre);
+        fc.m.style = fc.mr.style = fc.style;
         RoofInfo ri;
         if (!roofInfos.TryGetValue(index, out ri)) ri = null;
         fc.roof = ri;
         return fc;
+    }
+
+    // Height at the junction, including the depth occupied by a projecting sill.
+    // The highest point over an opening is at an end or at the ridge.
+    float RoofLimit(RoofInfo roof, DecorSeg wall, float u, float depth)
+    {
+        if (roof.kind == RoofKind.Flat) return roof.yb + Mathf.Max(0.02f, parapetHeight) + 0.075f;
+        Vector3 p = DecorPoint(wall, u, 0) + wall.normal * depth;
+        float t = roof.alongX ? p.z - roof.cz : p.x - roof.cx;
+        if (roof.kind == RoofKind.Mono)
+            return roof.yb + Mathf.Abs(roof.monoRise) * Mathf.Clamp01(0.5f + 0.5f * Mathf.Sign(roof.monoRise) * t / roof.hw);
+        float run = Mathf.Max(0f, roof.hw - Mathf.Abs(t));
+        if (roof.kind == RoofKind.Hip)
+        {
+            float s = roof.alongX ? p.x - roof.cx : p.z - roof.cz;
+            float end = Mathf.Clamp01((roof.hl - Mathf.Abs(s)) / (roof.hl - roof.ridgeHalf));
+            return roof.yb + roof.rise * Mathf.Min(run / roof.hw, end);
+        }
+        if (run <= roof.lowRun) return roof.yb + roof.lowRise * run / roof.lowRun;
+        return roof.yb + Mathf.Lerp(roof.lowRise, roof.rise,
+            Mathf.InverseLerp(roof.lowRun, roof.hw, run));
+    }
+
+    // Keep the regular street plan and its random stream untouched. The extra
+    // windows use the permanent facade mesh, without instantiating more scans.
+    void FinishExposedWalls(FacadeCtx fc, List<Lot> lots, List<(DecorSeg wall, int neighbour)> spans,
+                            float pitch, DecorPiece model, DecorCtx c)
+    {
+        var cornices = new List<DecorSeg>(6);
+        var gutters = new List<DecorSeg>(6);
+        float underside = fc.yTop - FCorniceDrop(fc);
+        foreach (var span in spans)
+        {
+            DecorSeg s = span.wall;
+            int adjacent = span.neighbour;
+            float floor = fc.y0;
+            RoofInfo roof = null;
+            if (adjacent >= 0)
+            {
+                floor += groundFloorHeight + (Mathf.Max(1, lots[adjacent].storeys) - 1) * floorHeight
+                    + (roofsEnabled ? roofWallExtra : roofAllowance);
+                if (floor >= fc.yTop - 0.05f) continue;
+                roofInfos.TryGetValue(adjacent, out roof);
+            }
+
+            float Limit(float u, float depth) => roof == null ? floor :
+                Mathf.Max(RoofLimit(roof, s, u, 0f), RoofLimit(roof, s, u, depth));
+            float centre = roof == null ? s.lo : (s.xFace ? roof.cz : roof.cx);
+            float Peak(float a, float b, float depth) => Mathf.Max(Mathf.Max(Limit(a, depth), Limit(b, depth)),
+                Limit(Mathf.Clamp(centre, a, b), depth));
+
+            // Combine consecutive runs before cutting the end profiles. A gable
+            // can interrupt the moulding only near its peak.
+            void Run(List<DecorSeg> runs, float a, float b)
+            {
+                if (b - a < 0.01f) return;
+                int last = runs.Count - 1;
+                DecorSeg part = s;
+                part.lo = a;
+                part.hi = b;
+                if (last >= 0 && runs[last].normal == s.normal && Mathf.Abs(runs[last].hi - a) < 0.015f)
+                {
+                    part.lo = runs[last].lo;
+                    runs[last] = part;
+                }
+                else runs.Add(part);
+            }
+            void Trim(List<DecorSeg> runs, float a, float b, float ceiling)
+            {
+                bool left = Limit(a, 0.4f) < ceiling;
+                bool right = Limit(b, 0.4f) < ceiling;
+                if (left == right) { if (left) Run(runs, a, b); return; }
+                float lo = a, hi = b;
+                for (int i = 0; i < 12; i++)
+                {
+                    float mid = (lo + hi) * 0.5f;
+                    if ((Limit(mid, 0.4f) < ceiling) == left) lo = mid;
+                    else hi = mid;
+                }
+                if (left) Run(runs, a, lo);
+                else Run(runs, hi, b);
+            }
+            float split = Mathf.Clamp(centre, s.lo, s.hi);
+            Trim(cornices, s.lo, split, underside - 0.12f);
+            Trim(cornices, split, s.hi, underside - 0.12f);
+
+            // Join the trough across lot boundaries before adding end caps.
+            // Leave room for the folded roof edge and the zinc apron.
+            if (adjacent == -1 && fc.streetGutters.Exists(g => g.normal == s.normal && g.lo == s.lo))
+                Run(gutters, s.lo, s.hi);
+            if (adjacent >= 0)
+            {
+                Trim(gutters, s.lo, split, underside - 0.40f);
+                Trim(gutters, split, s.hi, underside - 0.40f);
+
+                // Upper windows leave at least 295 mm clear at either end.
+                // Choose the lower edge when the adjacent roof slopes across us.
+                float top = underside - 0.2f;
+                float Stop(float u) => Peak(u - 0.11f, u + 0.11f, 0.48f) + 0.33f;
+                if (s.hi - s.lo >= 0.55f)
+                {
+                    float left = s.lo + 0.18f, right = s.hi - 0.18f;
+                    float a = Stop(left), b = Stop(right);
+                    bool divided = Peak(left, right, 0.4f) >= underside - 0.40f;
+                    if ((a < b || divided) && top - a >= 0.65f) FDownspout(fc, s, left, top, a);
+                    if ((b <= a || divided) && top - b >= 0.65f) FDownspout(fc, s, right, top, b);
+                }
+            }
+            if (adjacent == -1 || s.hi - s.lo < 0.4f) continue;
+
+            // Folded zinc counterflashing tracks both halves of a gable and
+            // the change in pitch on a mansard, without entering the roof.
+            if (adjacent >= 0)
+            {
+                float start = s.lo;
+                void Apron(float next)
+                {
+                    float end = Mathf.Clamp(next, s.lo, s.hi);
+                    if (end <= start + 0.005f) return;
+                    float a = Limit(start, 0.055f), b = Limit(end, 0.055f);
+                    if (Mathf.Max(a,b) + 0.24f < underside)
+                    {
+                        Vector3 A(float h, float d) => FP(s, start, a + h, d);
+                        Vector3 B(float h, float d) => FP(s, end, b + h, d);
+                        FPoly(fc.m, FZinc, new[] { A(0,0.023f), B(0,0.023f), B(0.16f,0.023f), A(0.16f,0.023f) }, s.normal);
+                        FPoly(fc.m, FZinc, new[] { A(0.16f,0.023f), B(0.16f,0.023f), B(0.19f,0), A(0.19f,0) }, Vector3.up);
+                    }
+                    start = end;
+                }
+                float knee = roof != null && roof.kind == RoofKind.Mansard && s.xFace == roof.alongX
+                    ? roof.hw - roof.lowRun : 0f;
+                Apron(centre - knee);
+                Apron(centre);
+                Apron(centre + knee);
+                Apron(s.hi);
+            }
+
+            float length = s.hi - s.lo;
+            if (length < 1.45f) continue;
+            int bays = Mathf.Max(1, Mathf.FloorToInt((length - 0.55f) / pitch + 0.5001f));
+            float stride = (length - 0.55f) / bays;
+            float width = Mathf.Min(stride - 0.32f, Mathf.Clamp(model?.width ?? 1.06f, 0.82f, 1.32f));
+            float reveal = WindowReveal(fc);
+            for (int bay = 0; bay < bays; bay++)
+            {
+                float u = s.lo + 0.275f + stride * (bay + 0.5f);
+                float left = u - width * 0.5f, right = u + width * 0.5f;
+                float clear = Peak(left - 0.14f, right + 0.14f, 0.16f) + 0.38f;
+                for (int f = adjacent < 0 ? 0 : Mathf.Max(1, lots[adjacent].storeys); f < fc.floors; f++)
+                {
+                    float baseY = f == 0 ? fc.y0 : fc.y0 + groundFloorHeight + (f - 1) * floorHeight;
+                    float storey = f == 0 ? groundFloorHeight : floorHeight;
+                    float h = Mathf.Min(model?.height ?? decorWindowHeight, storey - 0.7f);
+                    float sill = baseY + Mathf.Clamp(storey - 0.45f - h, 0.25f, f == 0 ? 1.1f : 0.9f);
+                    float head = Mathf.Min(sill + h, underside - 0.24f);
+                    sill = Mathf.Max(sill, clear);
+                    if (head - sill < 0.69f) continue;
+                    bool cut = AddWallOpening(fc.index, s, left, right, sill, head, reveal, false);
+                    if (!cut && wallRecesses) continue;
+                    float inset = cut ? OpeningInset : 0.04f;
+                    var frame = new Bounds(DecorPoint(s, u, (sill + head) * 0.5f),
+                        new Vector3(width + 2 * inset, head - sill + 2 * inset, width + 2 * inset));
+                    FStandIn(fc, s, frame, cut ? -reveal : 0f, cut, cut);
+                    FUpperCasing(fc, s, left, right, sill, head);
+                    c.nWin++;
+                }
+            }
+        }
+        // Both runs must agree on the same outside corner. Short or
+        // interrupted runs keep their stop ends.
+        gutters.RemoveAll(g => g.hi - g.lo < 0.45f);
+        foreach (DecorSeg gutter in gutters)
+        {
+            bool Meets(float u) => gutters.Exists(t => t.xFace != gutter.xFace &&
+                Mathf.Abs(t.plane - u) < 0.002f &&
+                (Mathf.Abs(t.lo - gutter.plane) < 0.002f || Mathf.Abs(t.hi - gutter.plane) < 0.002f));
+            FGutter(fc, gutter, underside - 0.2f, Meets(gutter.lo), Meets(gutter.hi));
+        }
+        foreach (DecorSeg run in cornices)
+        {
+            bool Meets(float u) => cornices.Exists(t => t.xFace != run.xFace &&
+                Mathf.Abs(t.plane - u) < 0.002f &&
+                (Mathf.Abs(t.lo - run.plane) < 0.002f || Mathf.Abs(t.hi - run.plane) < 0.002f));
+            FCornice(fc, run, fc.yTop, run.lo, run.hi, !Meets(run.lo), !Meets(run.hi));
+        }
+    }
+
+    // Shallow masonry returns and a projecting sill. Only the exposed faces
+    // go into the shared mesh, so these still read from across the courtyard.
+    void FUpperCasing(FacadeCtx fc, DecorSeg s, float l, float r, float sill, float head)
+    {
+        int trim = fc.style == FStyle.Modern ? FZinc : FTrim;
+        float jamb = fc.style == FStyle.Brick ? 0.056f : 0.09f;
+        void Block(float a, float b, float y, float top, float depth)
+        {
+            Vector3 P(float u, float h, float d) => FP(s, u, h, d);
+            Vector3 A = P(a,y,depth), B = P(b,y,depth), C = P(b,top,depth), D = P(a,top,depth);
+            FPoly(fc.m, trim, new[] { A,B,C,D }, s.normal);
+            FPoly(fc.m, trim, new[] { A,D,P(a,top,0),P(a,y,0) }, -FU(s));
+            FPoly(fc.m, trim, new[] { B,C,P(b,top,0),P(b,y,0) }, FU(s));
+            FPoly(fc.m, trim, new[] { D,C,P(b,top,0),P(a,top,0) }, Vector3.up);
+            FPoly(fc.m, trim, new[] { A,B,P(b,y,0),P(a,y,0) }, Vector3.down);
+        }
+        Block(l-jamb,l,sill,head,0.034f);
+        Block(r,r+jamb,sill,head,0.034f);
+        Block(l-jamb-0.045f,r+jamb+0.045f,head,head+0.14f,0.078f);
+        Block(l-0.14f,r+0.14f,sill-0.085f,sill,0.14f);
     }
 
     // Does another free wall of this building meet this wall at its lo or hi end (a corner of the building)?
@@ -165,9 +379,7 @@ public partial class MazeCityGenerator
         sp.street = !s.court;
         fc.plans[si] = sp;
 
-        bool openL = FCornerOpen(fc, s, false, false), openR = FCornerOpen(fc, s, true, false);
-        float eo = FCorniceOut(fc);
-        FCornice(fc, s, fc.yTop, s.lo - (openL ? eo : 0f), s.hi + (openR ? eo : 0f), !openL, !openR);
+        // The cornice is continuous across free walls and any lower neighbours.
         if (fc.plain) return sp;
 
         if (fc.hasBase && sp.street)
@@ -176,7 +388,7 @@ public partial class MazeCityGenerator
             sp.baseOn = true;
             sp.baseL = FCornerOpen(fc, s, false, true);
             sp.baseR = FCornerOpen(fc, s, true, true);
-            FBelt(fc, s, fc.y0 + groundFloorHeight, s.lo - (sp.baseL ? 0.15f : 0f), s.hi + (sp.baseR ? 0.15f : 0f), !sp.baseL, !sp.baseR);
+            FBelt(fc, s, fc.y0 + groundFloorHeight, s.lo, s.hi, !sp.baseL, !sp.baseR);
             sp.dg0 = FBaseDepth;
         }
         if (fc.style == FStyle.Modern && sp.street)
@@ -307,6 +519,8 @@ public partial class MazeCityGenerator
     {
         if (fc.plain || door == null || door.width > 1.9f) return false;
         if (fc.style == FStyle.Jugend) return true;
+        if (fc.style == FStyle.Brick)
+            return (fc.index & 1) == 0 && door.height + door.width * 0.5f + 0.48f < groundFloorHeight;
         return fc.style == FStyle.Stone && fc.r.NextDouble() < 0.4;
     }
 
@@ -316,7 +530,7 @@ public partial class MazeCityGenerator
         if (sp.shopA >= 0) return;
         float u0 = (s.xFace ? frame.min.z : frame.min.x) + OpeningInset, u1 = (s.xFace ? frame.max.z : frame.max.x) - OpeningInset;
         float yTop = frame.max.y - OpeningInset;
-        FPortal(fc, s, u0, u1, yTop, sp.dg0, reveal, arch, fc.plain || door.width > 1.9f, sp.baseOn);
+        FPortal(fc, s, u0, u1, yTop, sp.dg0, reveal, arch, fc.plain || fc.style == FStyle.Modern, sp.baseOn);
     }
 
     // The bay window of one bay: body, railing on top, and its windows (on the front and on the two slanted sides)
@@ -394,11 +608,31 @@ public partial class MazeCityGenerator
         var holes = new List<WallOpening>();
         WallOpeningsOn(fc.index, s, holes);
         if (sp.baseOn) FBase(fc, s, fc.y0 + groundFloorHeight - 0.14f, sp.baseL ? FBaseDepth : 0f, sp.baseR ? FBaseDepth : 0f, holes);
+        if (sp.street && !fc.plain && wallRecesses && (sp.battens || fc.style == FStyle.Brick))
+        {
+            float jambWidth = sp.shopA >= 0 ? 0.10f : sp.battens ? 0.14f : 0.26f;
+            FFooting(fc, s, holes, jambWidth);
+            if (fc.style == FStyle.Brick && fc.floors > 1)
+            {
+                float line = fc.y0 + groundFloorHeight;
+                FBox(fc.m, FTrim, s, s.lo, s.hi, line - 0.115f, line + 0.04f, 0f, 0.082f);
+                FBox(fc.m, FTrim, s, s.lo, s.hi, line + 0.04f, line + 0.092f, 0f, 0.122f);
+            }
+        }
         if (sp.battens) FBattens(fc, s, fc.yTop - 0.1f, holes);
+        if (sp.street && !fc.plain && wallRecesses && (fc.style == FStyle.Stone ||
+            (fc.style == FStyle.Brick && (fc.index & 1) == 0)))
+        {
+            if (FCornerOpen(fc, s, false, true)) FQuoins(fc, s, holes, false);
+            if (FCornerOpen(fc, s, true, true)) FQuoins(fc, s, holes, true);
+        }
         if (!bays || fc.plain || !sp.street) return;
         float top = fc.yTop - FCorniceDrop(fc) - 0.2f;
-        if (fc.r.NextDouble() < 0.85) FDownspout(fc, s, s.hi - 0.28f, top);
-        if (FCornerOpen(fc, s, false, false) && fc.r.NextDouble() < 0.5) FDownspout(fc, s, s.lo + 0.28f, top);
+        bool rightPipe = fc.r.NextDouble() < 0.85;
+        bool leftPipe = FCornerOpen(fc, s, false, false) && fc.r.NextDouble() < 0.5;
+        if (rightPipe || leftPipe) fc.streetGutters.Add(s);
+        if (rightPipe) FDownspout(fc, s, s.hi - 0.28f, top);
+        if (leftPipe) FDownspout(fc, s, s.lo + 0.28f, top);
     }
 
     // Dormers and the top storey, then the meshes go into the scene
@@ -414,7 +648,7 @@ public partial class MazeCityGenerator
     {
         switch (slot)
         {
-            case FTrim: return fTrim[fc.style == FStyle.Modern ? 2 : (fc.style == FStyle.Brick ? 1 : 0)];
+            case FTrim: return fTrim[fc.style == FStyle.Modern ? 2 : (fc.style == FStyle.Brick && (fc.index & 1) != 0 ? 1 : 0)];
             case FStone: return fStone;
             case FMetal: return fMetal;
             case FGlass: return fGlass;
@@ -441,6 +675,11 @@ public partial class MazeCityGenerator
         mesh.SetVertices(m.v);
         mesh.SetNormals(m.n);
         mesh.SetUVs(0, m.uv);
+        if (m.skyOffsets != null)
+        {
+            while (m.skyOffsets.Count < m.v.Count) m.skyOffsets.Add(Vector3.zero);
+            mesh.SetUVs(3, m.skyOffsets);
+        }
         mesh.subMeshCount = used.Count;
         var mats = new Material[used.Count];
         for (int k = 0; k < used.Count; k++)

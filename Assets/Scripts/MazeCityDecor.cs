@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -736,7 +735,7 @@ public partial class MazeCityGenerator
     public DecorPiece[] decorDoors;
     [Tooltip("Share of the window places that are left blank. 0 = none: a Stockholm facade is a regular grid of windows (blank spots looked like missing windows).")]
     [Range(0f, 0.3f)] public float blankBayChance = 0f;
-    [Tooltip("The window and door models of buildings further away from the player than this (metres) are switched off: they are the heavy part of the city (3,000 to 46,000 triangles each, and their shadows). The facade details stay, and the holes in the walls show navy glass (doors: dark wood) in their place, so far houses keep their windows. Lower = faster. 0 = never switched off (slow).")]
+    [Tooltip("The window and door models of buildings further away from the player than this (metres) are switched off: they are the heavy part of the city (3,000 to 46,000 triangles each, and their shadows). The facade details stay, and the holes in the walls show navy glass and panelled doors in their place, so far houses keep their windows. Lower = faster. 0 = never switched off (slow).")]
     public float decorCullDistance = 35f;
     [Tooltip("The window and door models cast shadows (frames and reveals). Untick if the frame rate drops.")]
     public bool decorShadows = true;
@@ -746,7 +745,7 @@ public partial class MazeCityGenerator
     public bool decorScaleToFit = true;
     [Tooltip("Height of an ordinary window in metres (Stockholm stone city: about 1.8 to 2.0 on a storey of 3.2 m). The arched ground floor windows and the glazed balcony doors are sized to their storey.")]
     [Range(1.2f, 2.4f)] public float decorWindowHeight = 1.8f;
-    [Tooltip("Height of an ordinary entrance door in metres. Doors are only made bigger: the tall portal doors keep their own size.")]
+    [Tooltip("Height of an ordinary entrance door in metres. Tall portal doors are scaled proportionally to the same target.")]
     [Range(2.0f, 3.2f)] public float decorDoorHeight = 2.6f;
 
     // =====================================================================
@@ -766,6 +765,7 @@ public partial class MazeCityGenerator
         public bool court;       // looks onto a courtyard (otherwise onto a street)
     }
 
+    [System.Serializable]
     struct DecorGroup
     {
         public Transform t;
@@ -783,13 +783,15 @@ public partial class MazeCityGenerator
         public int nWin, nDoor;
     }
 
-    readonly List<DecorGroup> decorGroups = new List<DecorGroup>();
+    // Non-readonly so Unity restores the live group references on script reload.
+    List<DecorGroup> decorGroups = new List<DecorGroup>();
     readonly System.Text.StringBuilder decorLog = new System.Text.StringBuilder();
-    Coroutine decorCullRoutine;
+    float nextDecorCheck;
+    bool decorChecked;
 
     void BuildDecor(List<Lot> lots, float y0)
     {
-        if (decorCullRoutine != null) { StopCoroutine(decorCullRoutine); decorCullRoutine = null; }
+        decorChecked = false;
         decorGroups.Clear();
         decorLog.Length = 0;
         if (!roofsEnabled) roofInfos.Clear();   // roofs of an earlier build are gone
@@ -832,14 +834,10 @@ public partial class MazeCityGenerator
 
         if (facadeDetailsEnabled) LogFacades();
         string scaled = decorScaleToFit ? " (scaled to fit: windows about " + decorWindowHeight.ToString("0.0#", CultureInfo.InvariantCulture)
-                        + " m high, entrance doors about " + decorDoorHeight.ToString("0.0#", CultureInfo.InvariantCulture) + " m, the portals taller)" : "";
+                        + " m high, entrance doors about " + decorDoorHeight.ToString("0.0#", CultureInfo.InvariantCulture) + " m, including portals)" : "";
         Debug.Log("[MazeCity] decor: " + c.nWin + " windows and " + c.nDoor + " doors on " + decorGroups.Count + " buildings" + scaled + "\n" + decorLog);
 
-        if (Application.isPlaying && decorCullDistance > 0f)
-        {
-            ApplyDecorCull();
-            decorCullRoutine = StartCoroutine(DecorCullLoop());
-        }
+        // Initial cull runs after PlacePlayer, once the camera is at its spawn.
     }
 
     // The models, measured and ready to be copied. The list in the Inspector wins; if it is empty the Editor finds the defaults.
@@ -1011,11 +1009,11 @@ public partial class MazeCityGenerator
         return 0;
     }
 
-    // The free stretches of wall of one building: not covered by a neighbour, and onto a street or a courtyard.
-    void CollectDecorSegs(List<Lot> lots, int index, List<DecorSeg> segs)
+    // Preserve the ground-level plan separately from the wall spans visible above roofs.
+    void CollectDecorSegs(List<Lot> lots, int index, List<DecorSeg> segs, List<(DecorSeg wall, int neighbour)> spans)
     {
         Lot a = lots[index];
-        var cover = new List<Vector2>();
+        var cover = new List<(float x, float y, int lot)>();
         for (int side = 0; side < 4; side++)
         {
             bool xFace = side < 2;
@@ -1033,7 +1031,7 @@ public partial class MazeCityGenerator
                 if (Mathf.Abs(bFace - plane) > 0.05f) continue;
                 float o0 = Mathf.Max(lo, xFace ? b.za : b.xa);
                 float o1 = Mathf.Min(hi, xFace ? b.zb : b.xb);
-                if (o1 - o0 > 0.05f) cover.Add(new Vector2(o0, o1));
+                if (o1 - o0 > 0.05f) cover.Add((o0, o1, j));
             }
             cover.Sort((u, v) => u.x.CompareTo(v.x));
 
@@ -1041,25 +1039,27 @@ public partial class MazeCityGenerator
             for (int k = 0; k <= cover.Count; k++)
             {
                 float gapEnd = k < cover.Count ? cover[k].x : hi;
-                if (gapEnd - cursor >= DecorMinWall)
+                if (gapEnd - cursor > 0.01f)
                 {
                     float mid = (cursor + gapEnd) * 0.5f;
                     float px = xFace ? plane + n.x * 0.7f : mid;
                     float pz = xFace ? mid : plane + n.z * 0.7f;
                     int kind = ClassifyDecorPoint(px, pz);
-                    if (kind >= 0)
-                    {
-                        var s = new DecorSeg();
-                        s.normal = n;
-                        s.xFace = xFace;
-                        s.plane = plane;
-                        s.lo = cursor;
-                        s.hi = gapEnd;
-                        s.court = kind == 1;
-                        segs.Add(s);
-                    }
+                    var s = new DecorSeg { normal = n, xFace = xFace, plane = plane,
+                        lo = cursor, hi = gapEnd, court = kind == 1 };
+                    bool regular = kind >= 0 && gapEnd - cursor >= DecorMinWall;
+                    if (regular) segs.Add(s);
+                    spans.Add((s, regular ? -1 : -2));
                 }
-                if (k < cover.Count) cursor = Mathf.Max(cursor, cover[k].y);
+                if (k < cover.Count)
+                {
+                    var b = cover[k];
+                    float start = Mathf.Max(cursor, b.x);
+                    if (b.y > start + 0.01f)
+                        spans.Add((new DecorSeg { normal = n, xFace = xFace, plane = plane,
+                            lo = start, hi = b.y, court = true }, b.lot));
+                    cursor = Mathf.Max(cursor, b.y);
+                }
             }
         }
     }
@@ -1129,7 +1129,8 @@ public partial class MazeCityGenerator
         float u1 = (s.xFace ? frame.max.z : frame.max.x) - OpeningInset;
         float y0 = frame.min.y + OpeningInset;
         float y1 = frame.max.y - OpeningInset + extraTop;
-        bool inWall = reveal > 0f && AddWallOpening(lot, s, u0, u1, y0, y1, reveal, toGround);
+        bool inWall = reveal > 0f && AddWallOpening(lot, s, u0, u1, y0, y1, reveal, toGround,
+            extraTop, toGround && p.label != null && p.label.Contains("Old_Wooden_Door"));
         PlaceDecor(p, group, inWall ? point - s.normal * reveal : point + s.normal * dgOut, s.normal, onFloor);
         return inWall;
     }
@@ -1153,37 +1154,37 @@ public partial class MazeCityGenerator
     }
 
     // How much a window or door model is scaled: to the height it should have (target, 0 = its own size), but never wider than
-    // maxWidth or higher than maxHeight. 0 = it does not fit even at the smallest scale. upOnly: made bigger, and smaller only
-    // where it would not fit.
-    float FitScale(DecorPiece p, float target, float maxWidth, float maxHeight, bool upOnly)
+    // maxWidth or higher than maxHeight. 0 = it does not fit even at the smallest scale. Entrances allow a larger reduction than windows.
+    float FitScale(DecorPiece p, float target, float maxWidth, float maxHeight, bool entrance)
     {
         if (p == null || p.width <= 0f || p.height <= 0f) return 0f;
         float k = 1f;
+        // Portal scans include very tall surrounds. Fit the entire scan, keeping its aspect ratio.
+        float minimum = entrance ? 0.48f : DecorScaleMin;
         if (decorScaleToFit && target > 0f)
         {
-            k = Mathf.Clamp(target / p.height, DecorScaleMin, DecorScaleMax);
-            if (upOnly) k = Mathf.Max(1f, k);
+            k = Mathf.Clamp(target / p.height, minimum, DecorScaleMax);
         }
         if (p.width * k > maxWidth) k = maxWidth / p.width;
         if (p.height * k > maxHeight) k = maxHeight / p.height;
-        float lowest = decorScaleToFit ? DecorScaleMin : 1f;
+        float lowest = decorScaleToFit ? minimum : 1f;
         return k >= lowest - 0.001f ? k : 0f;
     }
 
     // Like PickPiece, but every model is scaled first (FitScale): it comes out at the right size, and one that is a little too
     // wide for the wall is made a little narrower instead of being left out
-    DecorPiece PickFitted(List<DecorPiece> list, float target, float maxWidth, float maxHeight, bool upOnly, System.Random r)
+    DecorPiece PickFitted(List<DecorPiece> list, float target, float maxWidth, float maxHeight, bool entrance, System.Random r)
     {
         float total = 0f;
         for (int i = 0; i < list.Count; i++)
-            if (FitScale(list[i], target, maxWidth, maxHeight, upOnly) > 0f) total += list[i].weight;
+            if (FitScale(list[i], target, maxWidth, maxHeight, entrance) > 0f) total += list[i].weight;
         if (total <= 0f) return null;
         float roll = (float)r.NextDouble() * total;
         DecorPiece last = null;
         float lastK = 1f;
         for (int i = 0; i < list.Count; i++)
         {
-            float k = FitScale(list[i], target, maxWidth, maxHeight, upOnly);
+            float k = FitScale(list[i], target, maxWidth, maxHeight, entrance);
             if (k <= 0f) continue;
             last = list[i];
             lastK = k;
@@ -1245,7 +1246,8 @@ public partial class MazeCityGenerator
         // every wall and every storey has the same windows (as on a real house), and one glazed door for its balconies.
         float pitch = Mathf.Lerp(2.3f, 3.2f, (float)r.NextDouble());
         var segs = new List<DecorSeg>(6);
-        CollectDecorSegs(lots, index, segs);
+        var spans = new List<(DecorSeg wall, int neighbour)>(10);
+        CollectDecorSegs(lots, index, segs, spans);
         float minBay = 99f;
         foreach (DecorSeg sg in segs)
         {
@@ -1258,7 +1260,7 @@ public partial class MazeCityGenerator
         bool archGround = c.arched != null && r.NextDouble() < 0.25;
         bool pairs = r.NextDouble() < 0.5;
         DecorPiece balconyDoor = PickBalconyDoor(c, minBay - 0.5f, floorHeight - 0.55f);
-        if (segs.Count == 0) return;
+        if (segs.Count == 0 && !facadeDetailsEnabled) return;
 
         // the door walls: the longest wall onto a street, and for some buildings the longest one onto a courtyard
         int streetSeg = -1, courtSeg = -1;
@@ -1319,15 +1321,15 @@ public partial class MazeCityGenerator
             bool doorWall = si == streetSeg || si == courtSeg;
             if (doorWall)
             {
-                float narrow = Mathf.Min(bw - 0.4f, 1.9f);
+                float narrow = Mathf.Min(bw - 0.68f, 1.9f);
                 float side = main == null ? 0.3f : (pairs && main.width < 1.05f ? main.width + 0.06f : main.width * 0.5f);
-                float wide = count >= 3 ? Mathf.Min(2.9f, 2f * (bw - side - 0.3f)) : 0f;
-                float doorMaxH = groundFloorHeight - 0.15f;
+                float wide = count >= 3 ? Mathf.Min(1.95f, 2f * (bw - side - 0.55f)) : 0f;
+                float doorMaxH = Mathf.Min(groundFloorHeight - 0.55f, decorDoorHeight + 0.08f);
                 door1 = PickFitted(c.doors, decorDoorHeight, Mathf.Max(narrow, wide), doorMaxH, true, r);
-                if (door1 == null) door1 = PickFitted(c.doors, 0f, 1.9f, doorMaxH, true, r);   // a narrow bay still gets its door (at its own size)
+                if (door1 == null) door1 = PickFitted(c.doors, decorDoorHeight, 1.9f, doorMaxH, true, r);
                 if (door1 != null)
                 {
-                    bool bigDoor = door1.width > bw - 0.4f && count >= 3;
+                    bool bigDoor = door1.width > bw - 0.68f && count >= 3;
                     bay1 = bigDoor ? 1 + r.Next(count - 2) : r.Next(count);
                 }
             }
@@ -1398,14 +1400,15 @@ public partial class MazeCityGenerator
                         Vector3 pa = DecorPoint(s, u - off, yc);
                         Bounds span = DecorFrameBounds(wp, pa, s.normal, false);
                         bool allIn = PlaceInWall(index, s, wp, pa, span, reveal, dgw, false, false, 0f, Group());
-                        if (!allIn && fc != null) FStandIn(fc, s, span, dgw);   // no hole: a pane of glass for far away
+                        bool sash = !wp.arched && wp.label != null && wp.label.Contains("Interior_Mixed") && reveal >= 0.09f;
+                        if (fc != null) FStandIn(fc, s, span, allIn ? -reveal : dgw, allIn, allIn && sash);
                         c.nWin++;
                         if (pair)
                         {
                             Vector3 pb = DecorPoint(s, u + off, yc);
                             Bounds fb = DecorFrameBounds(wp, pb, s.normal, false);
                             bool inB = PlaceInWall(index, s, wp, pb, fb, reveal, dgw, false, false, 0f, Group());
-                            if (!inB && fc != null) FStandIn(fc, s, fb, dgw);
+                            if (fc != null) FStandIn(fc, s, fb, inB ? -reveal : dgw, inB, inB && sash);
                             c.nWin++;
                             span.Encapsulate(fb);
                             allIn = allIn && inB;
@@ -1420,15 +1423,33 @@ public partial class MazeCityGenerator
             if (fc != null) FacadeSegEnd(fc, sp, s, door1, true);   // shopfront, stone base, battens, downspouts
         }
 
-        if (fc != null) FacadeEnd(fc, c, Group());   // dormers, top storey, and the meshes
+        if (fc != null)
+        {
+            FinishExposedWalls(fc, lots, spans, pitch, lotWindow, c);
+            if (segs.Count > 0) FacadeEnd(fc, c, Group());
+            else FacadeBuildMesh(fc, fc.m, c.decorRoot, "Facade_" + (index + 1));
+        }
     }
 
-    // Switches buildings that are far from the player off, and on again when the player comes back
-    void ApplyDecorCull()
+    // A coroutine dies when the editor reloads scripts. LateUpdate resumes
+    // automatically and evaluates the new camera position after locomotion.
+    void OnEnable()
     {
+        nextDecorCheck = 0f;
+        decorChecked = false;
+    }
+
+    void LateUpdate()
+    {
+        if (!decorEnabled || !realisticScale || Time.unscaledTime < nextDecorCheck) return;
+        nextDecorCheck = Time.unscaledTime + 0.15f;
+        if (!decorChecked && decorGroups.Count == 0) RecoverDecorGroups();
+        if (decorChecked && decorCullDistance <= 0f && !decorWasCulled) return;
         Camera cam = Camera.main;
-        if (cam == null || decorCullDistance <= 0f) return;
-        Vector3 cp = cam.transform.position;
+        if (cam == null && xrOrigin == null) return;
+        Vector3 cp = cam != null ? cam.transform.position : xrOrigin.position;
+        decorChecked = true;
+        decorWasCulled = decorCullDistance > 0f;
         for (int i = 0; i < decorGroups.Count; i++)
         {
             DecorGroup g = decorGroups[i];
@@ -1436,18 +1457,27 @@ public partial class MazeCityGenerator
             float dx = g.centre.x - cp.x, dz = g.centre.z - cp.z;
             float d = Mathf.Sqrt(dx * dx + dz * dz) - g.radius;
             bool on = g.t.gameObject.activeSelf;
-            bool want = on ? d < decorCullDistance + 8f : d < decorCullDistance;
+            bool want = !decorWasCulled || d < decorCullDistance + (on ? 8f : 0f);
             if (want != on) g.t.gameObject.SetActive(want);
         }
     }
 
-    IEnumerator DecorCullLoop()
+    bool decorWasCulled;
+
+    // Existing play sessions may predate the serializable group cache.
+    // Inactive children still have valid transforms, unlike renderer bounds.
+    void RecoverDecorGroups()
     {
-        var wait = new WaitForSeconds(0.3f);
-        while (true)
+        Transform parent = transform.Find("MazeCity/Decor");
+        if (parent == null) return;
+        foreach (Transform group in parent)
         {
-            ApplyDecorCull();
-            yield return wait;
+            if (!group.name.StartsWith("Decor_") || group.childCount == 0) continue;
+            Bounds box = new Bounds(group.GetChild(0).position, Vector3.zero);
+            foreach (Transform item in group) box.Encapsulate(item.position);
+            Vector3 e = box.extents;
+            decorGroups.Add(new DecorGroup { t = group, centre = box.center,
+                radius = Mathf.Sqrt(e.x * e.x + e.z * e.z) + 1f });
         }
     }
 }

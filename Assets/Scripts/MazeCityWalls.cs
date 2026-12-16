@@ -4,8 +4,7 @@ using UnityEngine;
 // The walls of the buildings: not a perfect box. Another part of MazeCityGenerator (partial class).
 //   - the vertical corners are rounded a little (a plastered or brick corner is never a razor edge, and where two houses meet
 //     the joint shows as a soft groove instead of one endless wall);
-//   - the walls are flat, but their shading waves very slightly, like real plaster or old brickwork in grazing sunlight. Only
-//     the normals are bent, by about a degree;
+//   - shallow relief in the mesh fades to the reference plane at openings, footings, eaves and corners;
 //   - windows and doors are set INTO the wall: MazeCityDecor.cs asks for a hole for each of them (AddWallOpening) and, when the
 //     decor is done, every building that got holes gets its wall mesh made again with them (ApplyWallOpenings). A hole has a
 //     reveal (the four sides going into the wall) and a back panel, so nothing can be seen through it: navy glass behind a
@@ -17,7 +16,7 @@ public partial class MazeCityGenerator
     [Header("Walls (not perfect boxes)")]
     [Tooltip("Radius of the rounded vertical corners of the buildings (metres). 0 = sharp box corners.")]
     [Range(0f, 0.12f)] public float wallCornerRadius = 0.04f;
-    [Tooltip("How uneven the walls look in grazing light (the walls stay flat, only the shading waves a little). 0 = perfectly flat.")]
+    [Tooltip("How uneven the walls look in grazing light (millimetre-scale relief between openings). 0 = perfectly flat.")]
     [Range(0f, 2f)] public float wallWaviness = 1f;
     [Tooltip("Windows and doors sit in holes in the wall (with a reveal and a sill) instead of standing on it. Off = on the wall as before.")]
     public bool wallRecesses = true;
@@ -26,8 +25,8 @@ public partial class MazeCityGenerator
     [Tooltip("How deep a door sits behind the face of the wall (metres).")]
     [Range(0.05f, 0.45f)] public float doorRevealDepth = 0.26f;
 
-    const float WallCell = 1.0f;         // size of the grid the wall shading is bent on (metres)
-    const int WallCornerSegments = 4;    // segments of one rounded corner
+    const float WallCell = 0.76f;         // size of the grid the wall shading is bent on (metres)
+    const int WallCornerSegments = 6;    // segments of one rounded corner
     const float OpeningInset = 0.012f;   // a hole is this much smaller than the frame on each side: the frame ends inside the wall
 
     // A hole in the wall of one building (generator space, like DecorSeg)
@@ -39,6 +38,8 @@ public partial class MazeCityGenerator
         public float u0, u1;     // along the wall (x or z)
         public float y0, y1;     // height
         public float depth;      // how deep the reveal is
+        public float fanlight;
+        public bool glazed;
         public bool floor;       // the hole reaches the ground (a door): no sill face at the bottom
     }
 
@@ -46,6 +47,7 @@ public partial class MazeCityGenerator
     sealed class ShellInfo
     {
         public GameObject go;
+        public Material lining;
         public Vector3 center, size;
         public float metres;
     }
@@ -54,15 +56,51 @@ public partial class MazeCityGenerator
     readonly Dictionary<int, ShellInfo> wallShells = new Dictionary<int, ShellInfo>();
     int wallOpeningCount;
 
-    // The slope of the imagined unevenness of a wall at a point (a = along the wall, y = height, k = which wall): two sizes
-    // of soft bumps, about 3.5 m and 1.4 m across, together about a degree.
-    Vector2 WallSlope(float a, float y, float k)
+    // Unroll the four walls and their quarter circles as one strip. The start
+    // is the right rear tangent, moving towards +Z. Match a whole number of
+    // base texture repeats at the closing seam, including the material scale.
+    readonly struct WallWrap
     {
-        const float e = 0.05f;
-        float h0 = WallBump(a, y, k);
-        float ha = WallBump(a + e, y, k);
-        float hy = WallBump(a, y + e, k);
-        return new Vector2((ha - h0) / e, (hy - h0) / e) * wallWaviness;
+        readonly float hx, hz, arc, scale, phase, metres;
+
+        public WallWrap(float width, float depth, float radius, float repeat, Material material, Vector3 centre)
+        {
+            hx = width * 0.5f - radius;
+            hz = depth * 0.5f - radius;
+            arc = Mathf.PI * radius * 0.5f;
+            metres = Mathf.Max(0.01f, repeat);
+            float tiles = material != null && material.HasProperty("_BaseMap")
+                ? Mathf.Abs(material.GetTextureScale("_BaseMap").x) : 1f;
+            float perimeter = 4f * (hx + hz + arc);
+            float count = perimeter * tiles / metres;
+            scale = count >= 4f ? Mathf.Round(count) / (perimeter * tiles) : 1f / metres;
+            // Shift neighbouring lots horizontally without changing the coursing height.
+            phase = Mathf.Repeat(centre.x * 0.317f + centre.z * 0.613f, 1f);
+        }
+
+        public Vector2 Face(float u, float y, Vector3 normal)
+        {
+            float path;
+            if (normal.x > 0.5f) path = hz + u;
+            else if (normal.z > 0.5f) path = 2f * hz + arc + hx - u;
+            else if (normal.x < -0.5f) path = 2f * (hz + hx + arc) + hz - u;
+            else path = 4f * hz + 2f * hx + 3f * arc + hx + u;
+            return new Vector2(phase + path * scale, y / metres);
+        }
+
+        public Vector2 Corner(float startAngle, float angle, float y)
+        {
+            int side = Mathf.RoundToInt(startAngle / (0.5f * Mathf.PI));
+            float start = 2f * hz + (side >= 1 ? 2f * hx : 0f)
+                        + (side >= 2 ? 2f * hz : 0f) + (side >= 3 ? 2f * hx : 0f);
+            return new Vector2(phase + (start + angle * arc / (0.5f * Mathf.PI)) * scale, y / metres);
+        }
+    }
+
+    float ShellRadius(float width, float depth)
+    {
+        float radius = Mathf.Min(wallCornerRadius, 0.2f * Mathf.Min(width, depth));
+        return radius < 0.002f ? 0f : radius;
     }
 
     static float WallBump(float a, float y, float k)
@@ -79,7 +117,7 @@ public partial class MazeCityGenerator
         if (!tileTextures || metresPerRepeat <= 0f || size.x <= 0.05f || size.y <= 0.05f || size.z <= 0.05f)
             return CreateBox(name, parent, center, size, mat, metresPerRepeat);
         int glassSub, darkSub;
-        Mesh mesh = BuildShellMesh(name, center, size, metresPerRepeat, null, out glassSub, out darkSub);
+        Mesh mesh = BuildShellMesh(name, center, size, metresPerRepeat, mat, null, out glassSub, out darkSub);
         if (mesh == null) return CreateBox(name, parent, center, size, mat, metresPerRepeat);
 
         var go = new GameObject(name);
@@ -108,7 +146,7 @@ public partial class MazeCityGenerator
 
     // A hole for a window or a door in a free wall of building lot (generator space). False when it does not fit (too close to
     // the end of the wall, too deep for the building, or too close to another hole): then the piece stands on the wall as before.
-    bool AddWallOpening(int lot, DecorSeg s, float u0, float u1, float y0, float y1, float depth, bool floor)
+    bool AddWallOpening(int lot, DecorSeg s, float u0, float u1, float y0, float y1, float depth, bool floor, float fanlight = 0f, bool glazed = false)
     {
         if (!wallRecesses || depth <= 0f) return false;
         ShellInfo shell;
@@ -143,6 +181,8 @@ public partial class MazeCityGenerator
         w.y1 = y1;
         w.depth = depth;
         w.floor = floor;
+        w.fanlight = fanlight;
+        w.glazed = glazed;
         list.Add(w);
         wallOpeningCount++;
         return true;
@@ -173,7 +213,7 @@ public partial class MazeCityGenerator
             MeshFilter mf = sh.go.GetComponent<MeshFilter>();
             if (mf == null) continue;
             int glassSub, darkSub;
-            Mesh mesh = BuildShellMesh(sh.go.name, sh.center, sh.size, sh.metres, kv.Value, out glassSub, out darkSub);
+            Mesh mesh = BuildShellMesh(sh.go.name, sh.center, sh.size, sh.metres, sh.go.GetComponent<MeshRenderer>().sharedMaterial, kv.Value, out glassSub, out darkSub, sh.lining != null);
             if (mesh == null) continue;
             Mesh old = mf.sharedMesh;
             mf.sharedMesh = mesh;
@@ -184,6 +224,7 @@ public partial class MazeCityGenerator
             {
                 var mats = new Material[mesh.subMeshCount];
                 mats[0] = mr.sharedMaterial;
+                if (sh.lining != null) mats[mats.Length - 1] = sh.lining;
                 if (glassSub > 0) mats[glassSub] = HoleGlassMaterial();
                 if (darkSub > 0) mats[darkSub] = HoleDarkMaterial();
                 for (int i = 1; i < mats.Length; i++) if (mats[i] == null) mats[i] = mats[0];
@@ -215,27 +256,36 @@ public partial class MazeCityGenerator
     // The back of a door hole: dark wood
     Material HoleDarkMaterial()
     {
-        if (holeDarkMat == null) holeDarkMat = FFallback(new Color(0.22f, 0.15f, 0.1f), 0.25f, 0f);
+        if (holeDarkMat == null) holeDarkMat = FFallback(new Color(0.36f, 0.23f, 0.14f), 0.25f, 0f);
         return holeDarkMat;
     }
 
     // The mesh of a building box (local to its centre): four walls on a grid, four rounded corners, top and bottom, and the
     // holes with their reveals. ops = the holes (generator space), or null. The panels at the back of the holes are sub-meshes
     // of their own: glassSub (behind windows) and darkSub (behind doors), -1 when there are none.
-    Mesh BuildShellMesh(string name, Vector3 center, Vector3 size, float metresPerRepeat, List<WallOpening> ops, out int glassSub, out int darkSub)
+    Mesh BuildShellMesh(string name, Vector3 center, Vector3 size, float metresPerRepeat, Material wallMaterial, List<WallOpening> ops, out int glassSub, out int darkSub, bool lined = false)
     {
         glassSub = -1;
         darkSub = -1;
-        float r = Mathf.Min(wallCornerRadius, 0.2f * Mathf.Min(size.x, size.z));
-        if (r < 0.002f) r = 0f;
+        float r = ShellRadius(size.x, size.z);
+        var wrap = new WallWrap(size.x, size.z, r, metresPerRepeat, wallMaterial, center);
         Vector3 hs = size * 0.5f;
 
         var verts = new List<Vector3>(2048);
         var normals = new List<Vector3>(2048);
         var uvs = new List<Vector2>(2048);
+        // UV4 holds shelter at reveals and rain runoff under the ends of sills.
+        // Leave this stream zero on the caps, back panels and rounded corners.
+        var wear = new List<Vector2>(2048);
+        void Wear(float shelter, float runoff)
+        {
+            while (wear.Count < verts.Count - 1) wear.Add(Vector2.zero);
+            wear.Add(new Vector2(shelter, runoff));
+        }
         var tris = new List<int>(6144);
         var trisGlass = new List<int>(64);
         var trisDark = new List<int>(32);
+        var returns = lined ? new List<int>() : tris;
         List<int> quadTris = tris;   // where Quad puts its triangles
 
         int ny = Mathf.Max(1, Mathf.CeilToInt(size.y / WallCell));
@@ -334,11 +384,41 @@ public partial class MazeCityGenerator
                 {
                     Vector3 p = P(us[i], ys[j], 0f);
                     Vector3 pw = center + p;
-                    Vector2 sl = WallSlope(alongX ? pw.x : pw.z, pw.y, key);
-                    Vector3 bent = (n - t * sl.x - Vector3.up * sl.y).normalized;
-                    verts.Add(p);
-                    normals.Add(bent);
-                    uvs.Add(Uv(p, n));
+                    // Keep the perimeter and each reveal watertight. Easing the
+                    // relief also avoids sharp bends at closely spaced grid lines.
+                    float gap = Mathf.Min(Mathf.Min(us[i] - ua, ub - us[i]), hs.y - Mathf.Abs(ys[j]));
+                    float nearest = 1f, runoff = 0f;
+                    foreach (WallOpening hole in holes)
+                    {
+                        float du = Mathf.Max(hole.u0 - us[i], us[i] - hole.u1);
+                        float dy = Mathf.Max(hole.y0 - ys[j], ys[j] - hole.y1);
+                        float edge = Mathf.Max(du, dy);
+                        nearest = Mathf.Min(nearest, edge);
+                        gap = Mathf.Min(gap, edge);
+                        float below = hole.y0 - ys[j];
+                        if (below >= 0f && below < 1.65f && !hole.floor)
+                        {
+                            float side = Mathf.Min(Mathf.Abs(us[i] - hole.u0), Mathf.Abs(us[i] - hole.u1));
+                            runoff = Mathf.Max(runoff, Mathf.Clamp01(1f - side * 4f) * (1f - below / 1.65f));
+                        }
+                    }
+                    float fade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(gap / 0.42f));
+                    float relief = WallBump(us[i] + off, pw.y, key) * wallWaviness;
+                    verts.Add(p + n * (fade * Mathf.Clamp(relief, -0.009f, 0.006f)));
+                    normals.Add(n);
+                    uvs.Add(wrap.Face(us[i], pw.y, n));
+                    Wear(Mathf.Clamp01(1f - nearest * 2.8f), runoff);
+                }
+
+            // Central differences on the displaced grid, accounting for irregular
+            // spacing next to jambs. Keep the outer corner normals pinned.
+            for (int j = 1; j + 1 < ys.Count; j++)
+                for (int i = 1; i + 1 < row; i++)
+                {
+                    int v = start + j * row + i;
+                    float du = Vector3.Dot(verts[v + 1] - verts[v - 1], n) / (us[i + 1] - us[i - 1]);
+                    float dy = Vector3.Dot(verts[v + row] - verts[v - row], n) / (ys[j + 1] - ys[j - 1]);
+                    normals[v] = (n - du * t - dy * Vector3.up).normalized;
                 }
             for (int j = 0; j + 1 < ys.Count; j++)
                 for (int i = 0; i + 1 < us.Count; i++)
@@ -356,12 +436,90 @@ public partial class MazeCityGenerator
             foreach (WallOpening h in holes)
             {
                 float d = h.depth, back = h.depth + 0.012f;
-                Flat(P(h.u0, h.y0, 0f), P(h.u0, h.y1, 0f), P(h.u0, h.y1, d), P(h.u0, h.y0, d), t);
-                Flat(P(h.u1, h.y0, 0f), P(h.u1, h.y1, 0f), P(h.u1, h.y1, d), P(h.u1, h.y0, d), -t);
-                Flat(P(h.u0, h.y1, 0f), P(h.u1, h.y1, 0f), P(h.u1, h.y1, d), P(h.u0, h.y1, d), Vector3.down);
-                if (!h.floor) Flat(P(h.u0, h.y0, 0f), P(h.u1, h.y0, 0f), P(h.u1, h.y0, d), P(h.u0, h.y0, d), Vector3.up);
+                // The bevel and the entire return are one surface, with no overlapping liner.
+                quadTris = returns;
+                float lip = Mathf.Min(0.008f, d * 0.18f);
+                float bottom = h.floor ? 0f : lip;
+                void Return(bool vertical, bool low)
+                {
+                    float sign = low ? 1f : -1f;
+                    Vector3 inward = sign * (vertical ? t : Vector3.up);
+                    float edge = vertical ? (low ? h.u0 : h.u1) : (low ? h.y0 : h.y1);
+
+                    void Band(float from, float to, bool bevel)
+                    {
+                        Vector3 facing = bevel ? (n + inward).normalized : inward;
+                        int first = verts.Count;
+                        void Vertex(bool far, float depth)
+                        {
+                            float inset = Mathf.Min(depth, lip);
+                            float u = vertical ? edge + sign * inset : (far ? h.u1 - inset : h.u0 + inset);
+                            float y = vertical ? (far ? h.y1 - inset : h.y0 + Mathf.Min(bottom, inset)) : edge + sign * inset;
+                            verts.Add(P(u, y, depth));
+                            normals.Add(facing);
+                            Wear(1f + depth / back, 0f);
+                            float unfolded = depth + 0.41421356f * inset;
+                            uvs.Add(lined ? new Vector2(vertical ? edge + sign * unfolded : u,
+                                center.y + (vertical ? y : edge + sign * unfolded)) : wrap.Face(vertical ? edge + sign * unfolded : u,
+                                center.y + (vertical ? y : edge + sign * unfolded), n));
+                        }
+                        Vertex(false, from);
+                        Vertex(true, from);
+                        Vertex(true, to);
+                        Vertex(false, to);
+                        Quad(first, first + 1, first + 2, first + 3, facing);
+                    }
+                    Band(0f, lip, true);
+                    Band(lip, back, false);
+                }
+                Return(true, true);
+                Return(true, false);
+                Return(false, false);
+                if (!h.floor) Return(false, true);
                 quadTris = h.floor ? trisDark : trisGlass;
-                Flat(P(h.u0 - 0.02f, h.y0, back), P(h.u1 + 0.02f, h.y0, back), P(h.u1 + 0.02f, h.y1 + 0.02f, back), P(h.u0 - 0.02f, h.y1 + 0.02f, back), n);
+                // The distant door is part of the existing wall mesh. Keep
+                // everything behind the scan and share the wood and glass slots.
+                void Panel(float l, float r, float lower, float upper, float depth)
+                {
+                    Flat(P(l,lower,depth), P(r,lower,depth), P(r,upper,depth), P(l,upper,depth), n);
+                }
+                float head = h.y1 - h.fanlight;
+                if (!h.floor || head - h.y0 < 1f || h.u1 - h.u0 < 0.55f)
+                    Panel(h.u0 - 0.02f, h.u1 + 0.02f, h.y0, h.y1 + 0.02f, back);
+                else
+                {
+                    if (h.fanlight > 0f) Panel(h.u0, h.u1, head, h.y1, back);
+                    int leaves = h.u1 - h.u0 > 1.15f ? 2 : 1;
+                    float width = (h.u1 - h.u0) / leaves;
+                    float split = Mathf.Lerp(h.y0, head, 0.39f);
+                    for (int leaf = 0; leaf < leaves; leaf++)
+                    {
+                        float l = h.u0 + leaf * width, r = l + width;
+                        void Field(float bottomY, float topY, bool glass)
+                        {
+                            float a = l + 0.095f, b = r - 0.095f;
+                            float low = bottomY + 0.085f, high = topY - 0.085f;
+                            Panel(l,a,bottomY,topY,back);
+                            Panel(b,r,bottomY,topY,back);
+                            Panel(a,b,bottomY,low,back);
+                            Panel(a,b,high,topY,back);
+                            const float bevel = 0.032f;
+                            float deep = back + 0.026f;
+                            Vector3 A = P(a,low,back), B = P(b,low,back), C = P(b,high,back), D = P(a,high,back);
+                            a += bevel; b -= bevel; low += bevel; high -= bevel;
+                            Vector3 E = P(a,low,deep), F = P(b,low,deep), G = P(b,high,deep), H = P(a,high,deep);
+                            Flat(A,B,F,E,(n + Vector3.up).normalized);
+                            Flat(B,C,G,F,(n - t).normalized);
+                            Flat(C,D,H,G,(n - Vector3.up).normalized);
+                            Flat(D,A,E,H,(n + t).normalized);
+                            if (glass) quadTris = trisGlass;
+                            Panel(a,b,low,high,deep);
+                            quadTris = trisDark;
+                        }
+                        Field(h.y0, split, false);
+                        Field(split, head, h.glazed);
+                    }
+                }
                 quadTris = tris;
             }
         }
@@ -383,7 +541,7 @@ public partial class MazeCityGenerator
                     p.y = y;
                     verts.Add(p);
                     normals.Add(d);
-                    uvs.Add(Uv(p, d));
+                    uvs.Add(wrap.Corner(a0, ang, center.y + y));
                 }
             }
             for (int j = 0; j < ny; j++)
@@ -447,16 +605,19 @@ public partial class MazeCityGenerator
         }
 
         if (verts.Count == 0) return null;
+        while (wear.Count < verts.Count) wear.Add(Vector2.zero);
         var mesh = new Mesh { name = name };
         if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
         mesh.SetVertices(verts);
         mesh.SetNormals(normals);
         mesh.SetUVs(0, uvs);
-        mesh.subMeshCount = 1 + (trisGlass.Count > 0 ? 1 : 0) + (trisDark.Count > 0 ? 1 : 0);
+        mesh.SetUVs(3, wear);
+        mesh.subMeshCount = 1 + (trisGlass.Count > 0 ? 1 : 0) + (trisDark.Count > 0 ? 1 : 0) + (lined ? 1 : 0);
         mesh.SetTriangles(tris, 0);
         int sub = 1;
         if (trisGlass.Count > 0) { glassSub = sub; mesh.SetTriangles(trisGlass, sub++); }
         if (trisDark.Count > 0) { darkSub = sub; mesh.SetTriangles(trisDark, sub++); }
+        if (lined) mesh.SetTriangles(returns, sub);
         mesh.RecalculateBounds();
         mesh.RecalculateTangents();
         return mesh;
