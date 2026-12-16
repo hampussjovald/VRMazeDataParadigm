@@ -69,6 +69,7 @@ public partial class MazeCityGenerator
     void BeginFacades()
     {
         facadeCount = 0;
+        downspoutSpots.Clear();
         facadeTris = 0;
         facadeErkers = 0;
         facadeBalconies = 0;
@@ -1327,36 +1328,104 @@ public partial class MazeCityGenerator
         }
     }
 
-    // Sweep the shoe out over the adjoining roof, ending in a rolled lip.
-    void FRoofOutlet(FMesh m, DecorSeg s, Vector3 start)
+    // The angled shoe at the foot of a downspout (over a lower roof, or at the pavement), ending in a rolled lip.
+    // It is made twice, outside and (slightly smaller, facing in) inside, so you see metal when you look into it.
+    void FRoofOutlet(FMesh m, DecorSeg s, Vector3 start, float radius = 0.05f)
     {
         const int sides = 12;
-        const float radius = 0.05f, bend = 0.13f;
+        const float bend = 0.13f, wall = 0.004f;
         Vector3 axis = Vector3.Cross(Vector3.up, s.normal);
         var tris = m.tris[FMetal];
         float turn = Mathf.PI / 3f;
-        for (int ring = 0; ring <= 7; ring++)
+        int outerBase = 0, innerBase = 0;
+        Vector3 endDir = Vector3.down;
+        for (int pass = 0; pass < 2; pass++)
         {
-            float angle = turn * Mathf.Min(ring, 5) / 5f;
-            float extension = ring == 6 ? 0.085f : ring == 7 ? 0.105f : 0f;
-            float r = ring >= 6 ? 0.057f : radius;
-            Vector3 radial = s.normal * Mathf.Cos(angle) + Vector3.up * Mathf.Sin(angle);
-            Vector3 direction = s.normal * Mathf.Sin(angle) - Vector3.up * Mathf.Cos(angle);
-            Vector3 centre = start + (s.normal - radial) * bend + direction * extension;
-            for (int i = 0; i <= sides; i++)
+            if (pass == 0) outerBase = m.v.Count; else innerBase = m.v.Count;
+            for (int ring = 0; ring <= 7; ring++)
             {
-                float a = 2f * Mathf.PI * i / sides;
-                Vector3 n = radial * Mathf.Cos(a) + axis * Mathf.Sin(a);
-                int k = m.v.Count;
-                m.v.Add(centre + n * r);
-                m.n.Add(n);
-                m.uv.Add(new Vector2(a * radius, bend * angle + extension));
-                if (ring == 0 || i == 0) continue;
-                int prev = k - sides - 1;
-                tris.Add(prev - 1); tris.Add(k - 1); tris.Add(k);
-                tris.Add(prev - 1); tris.Add(k); tris.Add(prev);
+                float angle = turn * Mathf.Min(ring, 5) / 5f;
+                float extension = ring == 6 ? 0.085f : ring == 7 ? 0.105f : 0f;
+                float r = (ring >= 6 ? radius + 0.007f : radius) - (pass == 1 ? wall : 0f);
+                Vector3 radial = s.normal * Mathf.Cos(angle) + Vector3.up * Mathf.Sin(angle);
+                Vector3 direction = s.normal * Mathf.Sin(angle) - Vector3.up * Mathf.Cos(angle);
+                endDir = direction;
+                Vector3 centre = start + (s.normal - radial) * bend + direction * extension;
+                for (int i = 0; i <= sides; i++)
+                {
+                    float a = 2f * Mathf.PI * i / sides;
+                    Vector3 n = radial * Mathf.Cos(a) + axis * Mathf.Sin(a);
+                    int k = m.v.Count;
+                    m.v.Add(centre + n * r);
+                    m.n.Add(pass == 0 ? n : -n);
+                    m.uv.Add(new Vector2(a * radius, bend * angle + extension));
+                    if (ring == 0 || i == 0) continue;
+                    int prev = k - sides - 1;
+                    if (pass == 0)
+                    {
+                        tris.Add(prev - 1); tris.Add(k - 1); tris.Add(k);
+                        tris.Add(prev - 1); tris.Add(k); tris.Add(prev);
+                    }
+                    else
+                    {
+                        tris.Add(prev - 1); tris.Add(k); tris.Add(k - 1);
+                        tris.Add(prev - 1); tris.Add(prev); tris.Add(k);
+                    }
+                }
             }
         }
+        // the lip: the mouth of the outside joined to the mouth of the inside
+        int o7 = outerBase + 7 * (sides + 1), i7 = innerBase + 7 * (sides + 1);
+        int st = m.v.Count;
+        for (int i = 0; i <= sides; i++)
+        {
+            m.v.Add(m.v[o7 + i]); m.n.Add(endDir); m.uv.Add(m.uv[o7 + i]);
+            m.v.Add(m.v[i7 + i]); m.n.Add(endDir); m.uv.Add(m.uv[i7 + i] + new Vector2(0f, wall));
+        }
+        for (int i = 0; i < sides; i++)
+        {
+            int a = st + 2 * i, b = a + 2, c = a + 3, d = a + 1;
+            bool front = Vector3.Dot(Vector3.Cross(m.v[b] - m.v[a], m.v[c] - m.v[a]), endDir) > 0f;
+            if (front) { tris.Add(a); tris.Add(b); tris.Add(c); tris.Add(a); tris.Add(c); tris.Add(d); }
+            else { tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(a); tris.Add(d); tris.Add(c); }
+        }
+    }
+
+    // A flat ring (the top or bottom of a collar or a pipe band): from radius rIn to rOut around centre
+    void FRing(FMesh m, int slot, Vector3 centre, float rIn, float rOut, bool up, int segments = 12)
+    {
+        var list = m.tris[slot];
+        Vector3 nrm = up ? Vector3.up : Vector3.down;
+        float step = 2f * Mathf.PI / segments;
+        int st = m.v.Count;
+        for (int i = 0; i <= segments; i++)
+        {
+            Vector3 d = new Vector3(Mathf.Cos(i * step), 0f, Mathf.Sin(i * step));
+            m.v.Add(centre + d * rIn); m.v.Add(centre + d * rOut);
+            m.n.Add(nrm); m.n.Add(nrm);
+            m.uv.Add(new Vector2(i * step * rIn, 0f)); m.uv.Add(new Vector2(i * step * rOut, rOut - rIn));
+        }
+        for (int i = 0; i < segments; i++)
+        {
+            int a = st + 2 * i, b = a + 1, c = a + 3, d = a + 2;
+            bool front = Vector3.Dot(Vector3.Cross(m.v[b] - m.v[a], m.v[c] - m.v[a]), nrm) > 0f;
+            if (front) { list.Add(a); list.Add(b); list.Add(c); list.Add(a); list.Add(c); list.Add(d); }
+            else { list.Add(a); list.Add(c); list.Add(b); list.Add(a); list.Add(d); list.Add(c); }
+        }
+    }
+
+    // Downspouts placed so far in this city (x, z, normal x, normal z): two pipes never stand side by side
+    readonly List<Vector4> downspoutSpots = new List<Vector4>();
+    const float FShoeRise = 0.235f;   // the street pipe ends this high; its shoe turns out and its mouth is just above the pavement
+
+    bool ClaimDownspout(DecorSeg s, float u)
+    {
+        Vector3 p = DecorPoint(s, u, 0f);
+        foreach (Vector4 d in downspoutSpots)
+            if (Mathf.Abs(d.z - s.normal.x) < 0.1f && Mathf.Abs(d.w - s.normal.z) < 0.1f &&
+                new Vector2(d.x - p.x, d.y - p.z).sqrMagnitude < 1.5f * 1.5f) return false;
+        downspoutSpots.Add(new Vector4(p.x, p.z, s.normal.x, s.normal.z));
+        return true;
     }
 
     // A roof-level downspout terminates above the flashing instead of
@@ -1364,64 +1433,121 @@ public partial class MazeCityGenerator
     void FDownspout(FacadeCtx fc, DecorSeg s, float u, float yTop, float? outlet = null)
     {
         FMesh m = fc.m;
-        float y0 = outlet ?? fc.y0;
         float dp = fc.hasBase ? 0.17f : 0.08f;   // clear of the belt course
-        FTube(m, FMetal, FP(s, u, y0, dp + 0.05f), yTop - y0, 0.05f, 12);   // a round pipe, about 10 cm across
-        // A heavier cast shoe at pavement level and a folded lip around the hopper.
-        if (outlet.HasValue) FRoofOutlet(m, s, FP(s, u, y0, dp + 0.05f));
+        float yPipe;
+        if (outlet.HasValue)
+        {
+            yPipe = outlet.Value;
+            FTube(m, FMetal, FP(s, u, yPipe, dp + 0.05f), yTop - yPipe, 0.05f, 12);   // a round pipe, about 10 cm across
+            FRoofOutlet(m, s, FP(s, u, yPipe, dp + 0.05f));
+        }
         else
         {
-            FTube(m, FMetal, FP(s, u, y0, dp + 0.05f), 0.88f, 0.061f, 12);
-            FTube(m, FMetal, FP(s, u, y0 + 0.86f, dp + 0.05f), 0.065f, 0.071f, 12);
+            // A heavier cast foot whose shoe turns out towards the street, its mouth just above the pavement
+            yPipe = fc.y0 + FShoeRise;
+            FTube(m, FMetal, FP(s, u, yPipe, dp + 0.05f), yTop - yPipe, 0.05f, 12);
+            FTube(m, FMetal, FP(s, u, yPipe, dp + 0.05f), 0.88f, 0.061f, 12);
+            FRing(m, FMetal, FP(s, u, yPipe + 0.88f, dp + 0.05f), 0.05f, 0.061f, true);
+            FTube(m, FMetal, FP(s, u, yPipe + 0.86f, dp + 0.05f), 0.065f, 0.071f, 12);
+            FRing(m, FMetal, FP(s, u, yPipe + 0.86f, dp + 0.05f), 0.061f, 0.071f, false);
+            FRing(m, FMetal, FP(s, u, yPipe + 0.925f, dp + 0.05f), 0.05f, 0.071f, true);
+            FRoofOutlet(m, s, FP(s, u, yPipe, dp + 0.05f), 0.061f);
         }
         FBox(m, FMetal, s, u - 0.085f, u + 0.085f, yTop - 0.32f, yTop + 0.06f, dp - 0.02f, dp + 0.12f);
         FBox(m, FMetal, s, u - 0.105f, u + 0.105f, yTop + 0.04f, yTop + 0.1f, dp - 0.035f, dp + 0.14f);
-        for (float y = y0 + (outlet.HasValue ? 0.18f : 1.3f); y < yTop - 0.42f; y += 2.2f)
+        for (float y = (outlet.HasValue ? yPipe + 0.18f : fc.y0 + 1.3f); y < yTop - 0.42f; y += 2.2f)
         {
             FBox(m, FMetal, s, u - 0.026f, u + 0.026f, y, y + 0.04f, 0f, dp + 0.022f);
             FTube(m, FMetal, FP(s, u, y, dp + 0.05f), 0.04f, 0.058f, 12);
+            FRing(m, FMetal, FP(s, u, y, dp + 0.05f), 0.05f, 0.058f, false);
+            FRing(m, FMetal, FP(s, u, y + 0.04f, dp + 0.05f), 0.05f, 0.058f, true);
         }
     }
 
-    // Alternating dressed corner stones. The X face owns the return at the
-    // corner. Keep courses level across both sides and clear of windows.
-    void FQuoins(FacadeCtx fc, DecorSeg s, List<WallOpening> holes, bool right)
+    // Alternating dressed corner stones, made for both walls of a corner together (FacadeEnd): a course is laid on
+    // both walls or on neither, so the stones always meet. The X face owns the return at the corner.
+    const float FQuoinRelief = 0.058f;
+
+    static float QuoinLength(DecorSeg s, int j) => (((j & 1) == 0) == s.xFace) ? 0.56f : 0.335f;
+
+    static bool QuoinClear(DecorSeg s, bool right, float length, float y, float pitch, List<WallOpening> holes)
     {
+        float turn = s.xFace ? FQuoinRelief : 0f;
+        float left = right ? s.hi - length : s.lo - turn, end = right ? s.hi + turn : s.lo + length;
+        foreach (var hole in holes)
+            if (hole.u0 < end + 0.2f && hole.u1 > left - 0.2f &&
+                hole.y0 < y + pitch + 0.14f && hole.y1 > y - 0.22f) return false;
+        return true;
+    }
+
+    void FQuoinCorners(FacadeCtx fc)
+    {
+        if (fc.quoins.Count == 0) return;
         float first = fc.y0 + groundFloorHeight + 0.15f;
         float last = fc.yTop - FCorniceDrop(fc);
-        if (last - first < 1f || s.hi - s.lo < 2.4f) return;
+        if (last - first < 1f) return;
         int count = Mathf.RoundToInt((last - first) / 0.49f);
         float pitch = (last - first) / count;
-        const float relief = 0.058f;
+        var done = new List<Vector2>();
+        var holesA = new List<WallOpening>();
+        var holesB = new List<WallOpening>();
+        foreach (var q in fc.quoins)
+        {
+            DecorSeg s = q.wall;
+            bool right = q.right;
+            float along = right ? s.hi : s.lo;
+            // the other wall of this corner
+            int wi = -1;
+            bool wHi = false;
+            for (int i = 0; i < fc.segs.Count && wi < 0; i++)
+            {
+                DecorSeg t = fc.segs[i];
+                if (t.xFace == s.xFace || Mathf.Abs(t.plane - along) > 0.02f) continue;
+                if (Mathf.Abs(t.lo - s.plane) < 0.02f) { wi = i; wHi = false; }
+                else if (Mathf.Abs(t.hi - s.plane) < 0.02f) { wi = i; wHi = true; }
+            }
+            if (wi < 0) continue;
+            DecorSeg w = fc.segs[wi];
+            Vector3 cp = DecorPoint(s, along, 0f);
+            var key = new Vector2(cp.x, cp.z);
+            if (done.Exists(k => (k - key).sqrMagnitude < 0.01f)) continue;
+            done.Add(key);
+            if (s.hi - s.lo < 1.2f || w.hi - w.lo < 1.2f) continue;
+            WallOpeningsOn(fc.index, s, holesA);
+            WallOpeningsOn(fc.index, w, holesB);
+            for (int j = 0; j < count; j++)
+            {
+                float y = first + j * pitch;
+                float ls = QuoinLength(s, j), lw = QuoinLength(w, j);
+                if (!QuoinClear(s, right, ls, y, pitch, holesA) || !QuoinClear(w, wHi, lw, y, pitch, holesB)) continue;
+                FQuoinStone(fc, s, right, y, pitch, ls);
+                FQuoinStone(fc, w, wHi, y, pitch, lw);
+            }
+        }
+    }
+
+    // One corner stone on one wall, at its lo or hi end
+    void FQuoinStone(FacadeCtx fc, DecorSeg s, bool right, float y, float pitch, float length)
+    {
+        const float relief = FQuoinRelief;
         float turn = s.xFace ? relief : 0f;
         float edge = right ? s.hi + turn : s.lo - turn;
-        for (int j = 0; j < count; j++)
-        {
-            float y = first + j * pitch;
-            bool longEnd = ((j & 1) == 0) == s.xFace;
-            float length = longEnd ? 0.56f : 0.335f;
-            float left = right ? s.hi - length : edge, end = right ? edge : s.lo + length;
-            bool clear = true;
-            foreach (var hole in holes)
-                if (hole.u0 < end + 0.2f && hole.u1 > left - 0.2f &&
-                    hole.y0 < y + pitch + 0.14f && hole.y1 > y - 0.22f) { clear = false; break; }
-            if (!clear) continue;
-            // Keep the arris in plane, with a small chamfer either side of the bed joint.
-            float lo = y + 0.003f, hi = y + pitch - 0.003f;
-            Vector3 a = FP(s, left, lo + 0.014f, relief), b = FP(s, end, lo + 0.014f, relief);
-            Vector3 c = FP(s, end, hi - 0.014f, relief), d = FP(s, left, hi - 0.014f, relief);
-            Vector3 bottomL = FP(s, left, lo, relief - 0.014f), bottomR = FP(s, end, lo, relief - 0.014f);
-            Vector3 topL = FP(s, left, hi, relief - 0.014f), topR = FP(s, end, hi, relief - 0.014f);
-            FPoly(fc.m, FTrim, new[] { a, b, c, d }, s.normal);
-            FPoly(fc.m, FTrim, new[] { bottomL, bottomR, b, a }, s.normal - Vector3.up);
-            FPoly(fc.m, FTrim, new[] { d, c, topR, topL }, s.normal + Vector3.up);
-            FPoly(fc.m, FTrim, new[] { bottomL, bottomR, FP(s,end,lo,0f), FP(s,left,lo,0f) }, Vector3.down);
-            FPoly(fc.m, FTrim, new[] { topL, topR, FP(s,end,hi,0f), FP(s,left,hi,0f) }, Vector3.up);
-            if (right || s.xFace)
-                FPoly(fc.m, FTrim, new[] { FP(s,left,lo,0f), bottomL, a, d, topL, FP(s,left,hi,0f) }, -FU(s));
-            if (!right || s.xFace)
-                FPoly(fc.m, FTrim, new[] { FP(s,end,lo,0f), bottomR, b, c, topR, FP(s,end,hi,0f) }, FU(s));
-        }
+        float left = right ? s.hi - length : edge, end = right ? edge : s.lo + length;
+        // Keep the arris in plane, with a small chamfer either side of the bed joint.
+        float lo = y + 0.003f, hi = y + pitch - 0.003f;
+        Vector3 a = FP(s, left, lo + 0.014f, relief), b = FP(s, end, lo + 0.014f, relief);
+        Vector3 c = FP(s, end, hi - 0.014f, relief), d = FP(s, left, hi - 0.014f, relief);
+        Vector3 bottomL = FP(s, left, lo, relief - 0.014f), bottomR = FP(s, end, lo, relief - 0.014f);
+        Vector3 topL = FP(s, left, hi, relief - 0.014f), topR = FP(s, end, hi, relief - 0.014f);
+        FPoly(fc.m, FTrim, new[] { a, b, c, d }, s.normal);
+        FPoly(fc.m, FTrim, new[] { bottomL, bottomR, b, a }, s.normal - Vector3.up);
+        FPoly(fc.m, FTrim, new[] { d, c, topR, topL }, s.normal + Vector3.up);
+        FPoly(fc.m, FTrim, new[] { bottomL, bottomR, FP(s,end,lo,0f), FP(s,left,lo,0f) }, Vector3.down);
+        FPoly(fc.m, FTrim, new[] { topL, topR, FP(s,end,hi,0f), FP(s,left,hi,0f) }, Vector3.up);
+        if (right || s.xFace)
+            FPoly(fc.m, FTrim, new[] { FP(s,left,lo,0f), bottomL, a, d, topL, FP(s,left,hi,0f) }, -FU(s));
+        if (!right || s.xFace)
+            FPoly(fc.m, FTrim, new[] { FP(s,end,lo,0f), bottomR, b, c, topR, FP(s,end,hi,0f) }, FU(s));
     }
 
     // A continuous granite footing stops at door reveals and steps down
@@ -1453,7 +1579,7 @@ public partial class MazeCityGenerator
     }
 
     // Vertical battens (the boards of a modern facade), cut around the holes of the windows and the doors
-    void FBattens(FacadeCtx fc, DecorSeg s, float yTop, List<WallOpening> holes)
+    void FBattens(FacadeCtx fc, DecorSeg s, float yTop, List<WallOpening> holes, System.Func<float, float> bottomAt = null)
     {
         // Closely fitted boards over the backing, with a five millimetre joint.
         int n = Mathf.Max(1, Mathf.RoundToInt((s.hi - s.lo) / 0.185f));
@@ -1466,8 +1592,9 @@ public partial class MazeCityGenerator
             foreach (WallOpening o in holes)
                 if (o.u0 < b + 0.04f && o.u1 > a - 0.04f) cuts.Add(o);
             cuts.Sort((oa, ob) => oa.y0.CompareTo(ob.y0));
-            float y = fc.y0;
-            bool capBottom = false;
+            float y = bottomAt != null ? bottomAt((a + b) * 0.5f) : fc.y0;   // above a neighbour's roof: from its roof up
+            if (yTop - y < 0.05f) continue;
+            bool capBottom = bottomAt != null;
             foreach (WallOpening o in cuts)
             {
                 float yUnder = o.y0 - 0.05f, yOver = o.y1 + 0.05f;   // clear of the zinc frame round the hole

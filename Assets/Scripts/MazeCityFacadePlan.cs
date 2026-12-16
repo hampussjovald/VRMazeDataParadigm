@@ -29,6 +29,7 @@ public partial class MazeCityGenerator
         public RoofInfo roof;
         public List<DecorSeg> segs;
         public readonly List<DecorSeg> streetGutters = new List<DecorSeg>();
+        public readonly List<(DecorSeg wall, bool right)> quoins = new List<(DecorSeg wall, bool right)>();   // made in FacadeEnd, both sides of a corner together
         public FSegPlan[] plans;
         public Lot lot;
     }
@@ -177,6 +178,7 @@ public partial class MazeCityGenerator
     {
         var cornices = new List<DecorSeg>(6);
         var gutters = new List<DecorSeg>(6);
+        var cladSpans = new List<(DecorSeg wall, System.Func<float, float> bottom)>(4);
         float underside = fc.yTop - FCorniceDrop(fc);
         foreach (var span in spans)
         {
@@ -239,23 +241,31 @@ public partial class MazeCityGenerator
                 Run(gutters, s.lo, s.hi);
             if (adjacent >= 0)
             {
-                Trim(gutters, s.lo, split, underside - 0.40f);
-                Trim(gutters, split, s.hi, underside - 0.40f);
-
                 // Upper windows leave at least 295 mm clear at either end.
-                // Choose the lower edge when the adjacent roof slopes across us.
+                // Only some of these walls get a downspout, one at most, at the lower end of the neighbour's roof;
+                // the gutter only runs where it drains into that pipe.
                 float top = underside - 0.2f;
                 float Stop(float u) => Peak(u - 0.11f, u + 0.11f, 0.48f) + 0.33f;
-                if (s.hi - s.lo >= 0.55f)
+                if (s.hi - s.lo >= 0.55f && fc.r.NextDouble() < 0.35)
                 {
                     float left = s.lo + 0.18f, right = s.hi - 0.18f;
                     float a = Stop(left), b = Stop(right);
                     bool divided = Peak(left, right, 0.4f) >= underside - 0.40f;
-                    if ((a < b || divided) && top - a >= 0.65f) FDownspout(fc, s, left, top, a);
-                    if ((b <= a || divided) && top - b >= 0.65f) FDownspout(fc, s, right, top, b);
+                    bool atLeft = a < b;
+                    float pu = atLeft ? left : right, stop = atLeft ? a : b;
+                    if (top - stop >= 0.65f && ClaimDownspout(s, pu))
+                    {
+                        if (!divided || atLeft) Trim(gutters, s.lo, split, underside - 0.40f);
+                        if (!divided || !atLeft) Trim(gutters, split, s.hi, underside - 0.40f);
+                        FDownspout(fc, s, pu, top, stop);
+                    }
                 }
             }
             if (adjacent == -1 || s.hi - s.lo < 0.4f) continue;
+
+            // Modern buildings: the boards also cover the walls above the neighbours' roofs (made after the windows)
+            if (fc.style == FStyle.Modern && !fc.plain)
+                cladSpans.Add((s, adjacent >= 0 ? (System.Func<float, float>)(bu => Limit(bu, FCladDepth) + 0.02f) : null));
 
             // Folded zinc counterflashing tracks both halves of a gable and
             // the change in pitch on a mansard, without entering the roof.
@@ -315,6 +325,13 @@ public partial class MazeCityGenerator
                 }
             }
         }
+        var cladHoles = new List<WallOpening>();
+        foreach (var cs in cladSpans)
+        {
+            WallOpeningsOn(fc.index, cs.wall, cladHoles);
+            FBattens(fc, cs.wall, fc.yTop - 0.1f, cladHoles, cs.bottom);
+        }
+
         // Both runs must agree on the same outside corner. Short or
         // interrupted runs keep their stop ends.
         gutters.RemoveAll(g => g.hi - g.lo < 0.45f);
@@ -623,21 +640,31 @@ public partial class MazeCityGenerator
         if (sp.street && !fc.plain && wallRecesses && (fc.style == FStyle.Stone ||
             (fc.style == FStyle.Brick && (fc.index & 1) == 0)))
         {
-            if (FCornerOpen(fc, s, false, true)) FQuoins(fc, s, holes, false);
-            if (FCornerOpen(fc, s, true, true)) FQuoins(fc, s, holes, true);
+            // the corner stones are made in FacadeEnd, when the holes of both walls of the corner are known
+            if (FCornerOpen(fc, s, false, false)) fc.quoins.Add((s, false));
+            if (FCornerOpen(fc, s, true, false)) fc.quoins.Add((s, true));
         }
         if (!bays || fc.plain || !sp.street) return;
+        // Not every wall gets a downspout: about every second street wall, one pipe, at the end that meets the
+        // neighbouring house (an outside corner only when there is no neighbour), never over the corner stones and
+        // never right beside the neighbour's pipe.
+        if (fc.r.NextDouble() >= 0.45) return;
         float top = fc.yTop - FCorniceDrop(fc) - 0.2f;
-        bool rightPipe = fc.r.NextDouble() < 0.85;
-        bool leftPipe = FCornerOpen(fc, s, false, false) && fc.r.NextDouble() < 0.5;
-        if (rightPipe || leftPipe) fc.streetGutters.Add(s);
-        if (rightPipe) FDownspout(fc, s, s.hi - 0.28f, top);
-        if (leftPipe) FDownspout(fc, s, s.lo + 0.28f, top);
+        bool hiCorner = FCornerOpen(fc, s, true, false), loCorner = FCornerOpen(fc, s, false, false);
+        bool atHi = hiCorner == loCorner ? fc.r.NextDouble() < 0.5 : !hiCorner;
+        bool Stones(bool hi) => fc.quoins.Exists(q => q.right == hi && q.wall.xFace == s.xFace &&
+            Mathf.Abs(q.wall.plane - s.plane) < 0.01f && Mathf.Abs(q.wall.lo - s.lo) < 0.01f);
+        if (Stones(atHi)) { atHi = !atHi; if (Stones(atHi)) return; }
+        float pu = atHi ? s.hi - 0.28f : s.lo + 0.28f;
+        if (!ClaimDownspout(s, pu)) return;
+        fc.streetGutters.Add(s);
+        FDownspout(fc, s, pu, top);
     }
 
     // Dormers and the top storey, then the meshes go into the scene
     void FacadeEnd(FacadeCtx fc, DecorCtx c, Transform group)
     {
+        FQuoinCorners(fc);
         if (!fc.noExtras && dormersEnabled && fc.roof != null) FacadeRoofDetails(fc, c, group);
         // the details are not in the group of the window and door models: they stay when the models far away are switched off
         FacadeBuildMesh(fc, fc.m, c.decorRoot, "Facade_" + (fc.index + 1));
