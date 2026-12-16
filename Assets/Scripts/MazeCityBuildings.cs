@@ -6,10 +6,10 @@ using UnityEngine;
 // This is a second part of MazeCityGenerator (partial class). The maze itself works the same: same kind of grid, same walls.
 // What changes is the size of things:
 //   - every street of the city (every row and column of crossings) is one of the Street Classes: a main street
-//     (10 m road + 4 m footway each side = 18 m between the facades), a side street (13 m) or a narrow alley (6 m).
+//     (by default only one kind: 4 m road + 1 m footway each side = 6 m between the facades, a narrow street everywhere).
 //     The street the player starts on is always a main street;
 //   - block cells (even rows/columns) are a whole city block between two streets. Every block column and row picks
-//     one of the Block Sizes (40 to 74 m by default). The outermost blocks are a single row of buildings;
+//     one of the Block Sizes (4 to 5 m by default). The outermost blocks are a single row of buildings;
 //   - every block is one perimeter block (kvarter): a single ring of buildings about 13 m deep along its streets,
 //     around its own courtyard (grass, gravel or paving). Where the maze closes a street, the street is built over: a
 //     strip of buildings as wide as the street joins the two blocks next to it, and each keeps its own courtyard.
@@ -18,6 +18,7 @@ using UnityEngine;
 //   - the ring is cut into separate plain boxes (lots). Every block has its own typical frontage (about 13 to 36 m), its
 //     own height and two wall colours, so the blocks do not look alike;
 //   - the maze does not have to fill the whole grid (Irregular Shape), see BuildShape in MazeCityGenerator.cs.
+//   - windows and doors on the walls are put there by MazeCityDecor.cs (Decor Enabled).
 // Turn "Realistic Scale" off in the Inspector to get the old uniform tiles back.
 
 public partial class MazeCityGenerator
@@ -45,17 +46,15 @@ public partial class MazeCityGenerator
     [Header("City scale (real-world metres)")]
     [Tooltip("On: street and block sizes follow a Stockholm / Orebro style city. Off: the old uniform tiles (Tile Size).")]
     public bool realisticScale = true;
-    [Tooltip("The kinds of street. Every street of the city (every row and column of crossings) gets one of them. The facades stand road + 2 x sidewalk apart: 10 + 2 x 4 = 18 m for a main street, 7 + 2 x 3 = 13 m for a side street and 4 + 2 x 1 = 6 m for an alley (gr\u00e4nd).")]
+    [Tooltip("The kinds of street. Every street of the city (every row and column of crossings) gets one of them. The facades stand road + 2 x sidewalk apart: By default there is one kind only: 4 + 2 x 1 = 6 m between the facades, everywhere. With two or more kinds the narrowest one is an alley (gr\u00e4nd) with the dark alley mood.")]
     public StreetClass[] streetClasses =
     {
-        new StreetClass { name = "Street (gata)", road = 10f, sidewalk = 4f, weight = 1f, keepOpen = 1f },
-        new StreetClass { name = "Side street", road = 7f, sidewalk = 3f, weight = 1f, keepOpen = 1f },
-        new StreetClass { name = "Alley (gr\u00e4nd)", road = 4f, sidewalk = 1f, weight = 1.8f, keepOpen = 1f },
+        new StreetClass { name = "Street (gata)", road = 4f, sidewalk = 1f, weight = 1f, keepOpen = 1f },
     };
-    [Tooltip("Depth of one building row. Courtyard-block apartment buildings are about 12-14 m deep.")]
-    public float buildingDepth = 13f;
+    [Tooltip("Depth of one building row, and the smallest a block can be. Small on purpose: with a street (road plus footways) of 6 m, buildings of 4-5 m make the street about as wide as the building is deep, and keep the stretches between two crossings short.")]
+    public float buildingDepth = 4f;
     [Tooltip("The sizes a city block can have, in metres from facade to facade (the building rows included). Anything under about 38 is one solid row of buildings, 40 and more is a ring of buildings around a courtyard. Every block column and block row picks one. The outermost blocks of the city are always a single row of buildings.")]
-    public float[] blockSizes = { 36f, 44f, 52f, 62f };
+    public float[] blockSizes = { 4f, 4.5f, 5f, 5f };
     [Tooltip("A courtyard narrower than this is not made (that part of the block stays solid).")]
     public float minCourtyard = 12f;
     [Tooltip("Floor of every courtyard. Empty = grass, gravel or brick paving, picked per courtyard.")]
@@ -76,7 +75,7 @@ public partial class MazeCityGenerator
     public float groundFloorHeight = 4.2f;
     [Tooltip("Height of every upper storey in metres.")]
     public float floorHeight = 3.2f;
-    [Tooltip("Attic / roof on top of the top storey in metres. 5 storeys then come to about 20 m, like Stockholm's stone city.")]
+    [Tooltip("Attic / roof on top of the top storey in metres. Roofs Enabled off: the plain box is this much taller. On: the highest a pitched roof may rise.")]
     public float roofAllowance = 3f;
     [Tooltip("Number of storeys of the first weight entry below.")]
     public int minStoreys = 3;
@@ -85,13 +84,19 @@ public partial class MazeCityGenerator
     [Tooltip("Buildings in the same row differ from the row's height by at most this many storeys (real cornice lines stay close).")]
     public int rowHeightSpread = 1;
     [Tooltip("Typical building frontage along the street in metres. Every block draws its own typical frontage from about 0.6 to 1.7 times this.")]
-    public float lotTargetLength = 21f;
+    public float lotTargetLength = 9f;
     [Tooltip("Hard limits for the frontage of one building in metres.")]
-    public Vector2 lotLengthLimits = new Vector2(10f, 60f);
+    public Vector2 lotLengthLimits = new Vector2(6f, 26f);
     [Tooltip("Buildings at the end of a row or on a corner are this much longer than the ones in the middle.")]
     public float cornerLotBonus = 1.25f;
     [Tooltip("Storeys of a landmark tower (only used if Landmark Count is above 0).")]
     public int landmarkStoreys = 12;
+    [Tooltip("A building that stands on its own (no other building touches its walls) is this many storeys lower, so it does not stand like a needle. Never below 2 storeys. 0 = off.")]
+    public int loneStoreysLess = 3;
+    [Tooltip("Buildings with a footprint smaller than Small Lot Area are this many storeys lower. Never below Min Storeys. 0 = off.")]
+    public int smallStoreysLess = 1;
+    [Tooltip("Footprint in square metres below which a building counts as small (a lot of 6 x 5 m is 30).")]
+    public float smallLotArea = 30f;
 
     // =====================================================================
     // Layout helpers: cells are not all the same size any more
@@ -104,9 +109,7 @@ public partial class MazeCityGenerator
     // The kinds of street and which one every street line got
     static readonly StreetClass[] DefaultStreetClasses =
     {
-        new StreetClass { name = "Street", road = 10f, sidewalk = 4f, weight = 1f, keepOpen = 1f },
-        new StreetClass { name = "Side street", road = 7f, sidewalk = 3f, weight = 1f, keepOpen = 1f },
-        new StreetClass { name = "Alley", road = 4f, sidewalk = 1f, weight = 1.8f, keepOpen = 1f },
+        new StreetClass { name = "Street", road = 4f, sidewalk = 1f, weight = 1f, keepOpen = 1f },
     };
     StreetClass[] classes;   // streetClasses, or the defaults if that list is empty
     int[] classX, classZ;    // kind of every street line (odd index of the grid); -1 for block lines
@@ -502,7 +505,7 @@ public partial class MazeCityGenerator
     }
 
     // Strips thinner than this are not houses: they are joined to the house next to them.
-    const float SliverThickness = 6f;
+    const float SliverThickness = 3f;
 
     static float Thickness(Vector4 q) => Mathf.Min(q.y - q.x, q.w - q.z);
 
@@ -599,7 +602,13 @@ public partial class MazeCityGenerator
         public bool landmark;
         public bool sliver;     // a strip too thin to be a house: it copies the house it leans against
         public bool inner;      // a small building inside a courtyard
+        public bool exit;       // the building that closes the exit road
+        public Material wall;   // wall material of this building: a slightly varied copy of the row's one (null = the plain one)
     }
+
+    bool exitIsLot;             // the exit building was made as a lot (then CreateExitWall has nothing to do)
+    readonly Dictionary<Material, Material[]> wallVariants = new Dictionary<Material, Material[]>();
+    const int WallVariantCount = 6;
 
     void StoreyRange(out int lo, out int hi)
     {
@@ -647,6 +656,33 @@ public partial class MazeCityGenerator
         bool touchX = Mathf.Abs(a.xb - b.xa) < e || Mathf.Abs(b.xb - a.xa) < e;
         bool touchZ = Mathf.Abs(a.zb - b.za) < e || Mathf.Abs(b.zb - a.za) < e;
         return (touchX && oz > 0.5f) || (touchZ && ox > 0.5f);
+    }
+
+    // Buildings that stand on their own (no other building shares a wall with them) and the smallest buildings are lower,
+    // so a small footprint does not carry a tall tower. Runs before SeparateNeighbours so a lowered building still
+    // differs in height from the buildings next to it. Uses no random numbers, so nothing else in the city changes.
+    void LowerSmallBuildings(List<Lot> lots)
+    {
+        if (loneStoreysLess <= 0 && smallStoreysLess <= 0) return;
+        for (int i = 0; i < lots.Count; i++)
+        {
+            Lot a = lots[i];
+            if (a.sliver || a.inner) continue;
+
+            bool lone = true;
+            for (int j = 0; j < lots.Count && lone; j++)
+                if (j != i && SharesEdge(a, lots[j])) lone = false;
+
+            if (lone)
+            {
+                if (loneStoreysLess > 0)
+                    a.storeys = Mathf.Max(Mathf.Min(a.storeys, 2), a.storeys - loneStoreysLess);
+            }
+            else if (smallStoreysLess > 0 && (a.xb - a.xa) * (a.zb - a.za) < smallLotArea)
+            {
+                a.storeys = Mathf.Max(Mathf.Min(a.storeys, minStoreys), a.storeys - smallStoreysLess);
+            }
+        }
     }
 
     // Where two building rows meet at a corner, the corner would read as one L-shaped building if both parts had the
@@ -731,6 +767,96 @@ public partial class MazeCityGenerator
             a.mat = best.mat;
             a.rect = best.rect;
         }
+    }
+
+    // The road out of the maze ends in a building (a dead end, there is nothing to walk out into). It is a lot like the others, so it
+    // gets windows, a door, facade details and a roof instead of being a bare slab: as wide as the street between the two facades
+    // beside it, a quarter of the goal tile deep (never more than a building row), at the far end of the goal tile.
+    Lot MakeExitLot(List<Lot> lots)
+    {
+        if (runtimeBuildingMats.Count == 0) return null;
+        float gap = GoalOut.y != 0 ? swX[GoalTile.x] : swZ[GoalTile.y];             // the footways beside the road
+        float x0 = xs[GoalTile.x], x1 = xs[GoalTile.x + 1], z0 = zs[GoalTile.y], z1 = zs[GoalTile.y + 1];
+        float along = GoalOut.y != 0 ? z1 - z0 : x1 - x0;
+        float thick = Mathf.Min(buildingDepth, along * 0.25f);
+        var e = new Lot();
+        if (GoalOut.y != 0)
+        {
+            e.xa = x0 - gap; e.xb = x1 + gap;
+            if (GoalOut.y > 0) { e.zb = z1; e.za = z1 - thick; }
+            else { e.za = z0; e.zb = z0 + thick; }
+        }
+        else
+        {
+            e.za = z0 - gap; e.zb = z1 + gap;
+            if (GoalOut.x > 0) { e.xb = x1; e.xa = x1 - thick; }
+            else { e.xa = x0; e.xb = x0 + thick; }
+        }
+        e.rect = -2;
+        e.exit = true;
+
+        // as tall as the tallest building beside it (at least five storeys), in a wall colour none of them has
+        int storeys = 5;
+        var taken = new HashSet<int>();
+        int bestBlock = 0;
+        float bestLength = 0f;
+        foreach (Lot b in lots)
+        {
+            float length = ContactLength(e, b);
+            if (length <= 0f) continue;
+            storeys = Mathf.Max(storeys, b.storeys);
+            taken.Add(b.mat);
+            if (length > bestLength) { bestLength = length; bestBlock = b.block; }
+        }
+        e.storeys = storeys;
+        e.block = bestBlock;
+
+        // a stone-city plaster (not the green modern one) if one is free, otherwise any colour that is free
+        int count = runtimeBuildingMats.Count;
+        int pick = -1;
+        for (int pass = 0; pass < 2 && pick < 0; pass++)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                int m = (GoalTile.x + GoalTile.y + k) % count;
+                if (taken.Contains(m)) continue;
+                string n = runtimeBuildingMats[m] != null ? runtimeBuildingMats[m].name : "";
+                bool stone = n.IndexOf("Plaster", System.StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("Sage", System.StringComparison.OrdinalIgnoreCase) < 0;
+                if (pass == 0 && !stone) continue;
+                pick = m;
+                break;
+            }
+        }
+        e.mat = pick >= 0 ? pick : (GoalTile.x + GoalTile.y) % count;
+        return e;
+    }
+
+    // The wall colour is varied a little from building to building (brightness and warmth), so a row painted in one colour does not
+    // look like one plastic block. The copies are shared: six per wall material, with the same name (the style follows the name).
+    Material WallVariant(Material src, int pick)
+    {
+        if (src == null || wallVariation <= 0.001f) return src;
+        Material[] list;
+        if (!wallVariants.TryGetValue(src, out list))
+        {
+            list = new Material[WallVariantCount];
+            var rv = new System.Random(unchecked(seed * 15731 + src.name.Length * 977 + 11));   // own random stream
+            for (int k = 0; k < WallVariantCount; k++)
+            {
+                var m = new Material(src);
+                m.name = src.name;
+                float bright = 1f + ((float)rv.NextDouble() * 2f - 1f) * 0.12f * wallVariation;   // up to 12 % lighter or darker
+                float warm = ((float)rv.NextDouble() * 2f - 1f) * 0.05f * wallVariation;           // a little warmer or cooler
+                if (m.HasProperty("_BaseColor"))
+                {
+                    Color c = m.GetColor("_BaseColor");
+                    m.SetColor("_BaseColor", new Color(c.r * bright * (1f + warm), c.g * bright, c.b * bright * (1f - warm), c.a));
+                }
+                list[k] = m;
+            }
+            wallVariants[src] = list;
+        }
+        return list[Mathf.Abs(pick) % WallVariantCount];
     }
 
     List<Lot> MakeLots()
@@ -821,6 +947,7 @@ public partial class MazeCityGenerator
             }
         }
 
+        LowerSmallBuildings(lots);
         SeparateNeighbours(lots, matCount, r);
         LinkSlivers(lots);
 
@@ -861,6 +988,14 @@ public partial class MazeCityGenerator
             lot.inner = true;
             lots.Add(lot);
         }
+
+        exitIsLot = false;
+        Lot exitLot = MakeExitLot(lots);   // last, so no other building changes because of it
+        if (exitLot != null)
+        {
+            lots.Add(exitLot);
+            exitIsLot = true;
+        }
         return lots;
     }
 
@@ -896,15 +1031,22 @@ public partial class MazeCityGenerator
         BuildCourtyards();
         List<Lot> lots = MakeLots();
         float y0 = sidewalkHeight;
+        wallVariants.Clear();
+        if (roofsEnabled) BeginRoofs();
 
         for (int i = 0; i < lots.Count; i++)
         {
             Lot lot = lots[i];
             int n = Mathf.Max(1, lot.storeys);
-            float h = groundFloorHeight + (n - 1) * floorHeight + roofAllowance;
-            string id = (lot.landmark ? "Landmark_" : (lot.inner ? "Outbuilding_" : "Building_")) + (i + 1);
+            float h = groundFloorHeight + (n - 1) * floorHeight + (roofsEnabled ? roofWallExtra : roofAllowance);   // with a roof the box stops at the eave
+            string id = lot.exit ? "ExitWall" : ((lot.landmark ? "Landmark_" : (lot.inner ? "Outbuilding_" : "Building_")) + (i + 1));
             Material mat = lot.landmark ? landmarkMaterial : runtimeBuildingMats[Mathf.Clamp(lot.mat, 0, runtimeBuildingMats.Count - 1)];
-            if (!lot.inner) CollectAlleyFaces(lot.xa, lot.xb, lot.za, lot.zb, y0 + h);   // walls that look onto an alley get a soft shade
+            if (!lot.landmark)
+            {
+                mat = WallVariant(mat, unchecked(lot.rect * 31 + i * 17));
+                lot.wall = mat;
+            }
+            if (!lot.inner && !lot.exit) CollectAlleyFaces(lot.xa, lot.xb, lot.za, lot.zb, y0 + h);   // walls that look onto an alley get a soft shade
 
             float cx = (lot.xa + lot.xb) * 0.5f, cz = (lot.za + lot.zb) * 0.5f;
             var go = CreateBox(id, parent,
@@ -912,12 +1054,16 @@ public partial class MazeCityGenerator
                 new Vector3(lot.xb - lot.xa, h, lot.zb - lot.za),
                 mat, buildingTextureMetres);
 
-            var tile = new Vector2Int(
+            var tile = lot.exit ? GoalTile : new Vector2Int(
                 Mathf.Clamp(AxisIndex(xs, cx), 0, gw - 1),
                 Mathf.Clamp(AxisIndex(zs, cz), 0, gd - 1));
-            Tag(go, id, lot.landmark ? AOICategory.Landmark : AOICategory.Building, tile);
+            AOICategory cat = lot.landmark ? AOICategory.Landmark : AOICategory.Building;
+            Tag(go, id, cat, tile);
+            if (roofsEnabled) BuildRoof(lots, i, go, id, mat, y0 + h, cat, tile);   // MazeCityRoofs.cs
         }
+        if (roofsEnabled) LogRoofs();
 
+        BuildDecor(lots, y0);   // windows and doors (MazeCityDecor.cs)
         BuildCourtyardFloors(parent);
     }
 }

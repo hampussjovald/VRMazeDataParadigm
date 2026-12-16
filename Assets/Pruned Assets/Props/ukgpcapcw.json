@@ -1,0 +1,581 @@
+{
+  "assetCategories": {
+    "decal": {
+      "other": {
+        "various": {}
+      }
+    }
+  },
+  "averageColor": "#000000",
+  "categories": [
+    "atlas",
+    "decals"
+  ],
+  "comp_version": 1,
+  "description": "",
+  "displacementBias": 0.51126,
+  "displacementCalibrationAccuracy": 0.989618,
+  "displacementScale": 1.186358,
+  "environment": {
+    "biome": "undefined",
+    "region": "Europe"
+  },
+  "highest_available_res": 8192,
+  "id": "ukgpcapcw",
+  "json": {
+    "contentLength": 12579,
+    "uri": "ukgpcapcw.json"
+  },
+  "maps": [
+    {
+      "averageColor": "#B9B9B9",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 159730747,
+      "maxIntensity": 242,
+      "mimeType": "image/x-exr",
+      "minIntensity": 114,
+      "name": "AO",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "ao",
+      "uri": "ukgpcapcw_8K_AO.exr"
+    },
+    {
+      "averageColor": "#B9B9B9",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 23646542,
+      "maxIntensity": 242,
+      "mimeType": "image/jpeg",
+      "minIntensity": 114,
+      "name": "AO",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "ao",
+      "uri": "ukgpcapcw_8K_AO.jpg"
+    },
+    {
+      "averageColor": "#8D8476",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 147269711,
+      "maxIntensity": 177,
+      "mimeType": "image/x-exr",
+      "minIntensity": 78,
+      "name": "Basecolor",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "basecolor",
+      "uri": "ukgpcapcw_8K_Basecolor.exr"
+    },
+    {
+      "averageColor": "#8D8476",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 19845694,
+      "maxIntensity": 177,
+      "mimeType": "image/jpeg",
+      "minIntensity": 78,
+      "name": "Basecolor",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "basecolor",
+      "uri": "ukgpcapcw_8K_Basecolor.jpg"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 143608647,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Bump",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "bump",
+      "uri": "ukgpcapcw_8K_Bump.exr"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 5894604,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Bump",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "bump",
+      "uri": "ukgpcapcw_8K_Bump.jpg"
+    },
+    {
+      "averageColor": "#FFFFFF",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 173038001,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 255,
+      "name": "Cavity",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "cavity",
+      "uri": "ukgpcapcw_8K_Cavity.exr"
+    },
+    {
+      "averageColor": "#FFFFFF",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 11091513,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 255,
+      "name": "Cavity",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "cavity",
+      "uri": "ukgpcapcw_8K_Cavity.jpg"
+    },
+    {
+      "averageColor": "#858585",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 225023491,
+      "maxIntensity": 199,
+      "mimeType": "image/x-exr",
+      "minIntensity": 77,
+      "name": "Displacement",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "displacement",
+      "uri": "ukgpcapcw_8K_Displacement.exr"
+    },
+    {
+      "averageColor": "#858585",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 3382193,
+      "maxIntensity": 199,
+      "mimeType": "image/jpeg",
+      "minIntensity": 77,
+      "name": "Displacement",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "displacement",
+      "uri": "ukgpcapcw_8K_Displacement.jpg"
+    },
+    {
+      "averageColor": "#333333",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 181563349,
+      "maxIntensity": 88,
+      "mimeType": "image/x-exr",
+      "minIntensity": 7,
+      "name": "Gloss",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "ukgpcapcw_8K_Gloss.exr"
+    },
+    {
+      "averageColor": "#333333",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 17263466,
+      "maxIntensity": 88,
+      "mimeType": "image/jpeg",
+      "minIntensity": 7,
+      "name": "Gloss",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "ukgpcapcw_8K_Gloss.jpg"
+    },
+    {
+      "averageColor": "#808FED",
+      "bitDepth": 16,
+      "colorSpace": "Linear",
+      "contentLength": 92086180,
+      "maxIntensity": 198,
+      "mimeType": "image/x-exr",
+      "minIntensity": 52,
+      "name": "Normal",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "normal",
+      "uri": "ukgpcapcw_8K_Normal.exr"
+    },
+    {
+      "averageColor": "#808FED",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 14716743,
+      "maxIntensity": 198,
+      "mimeType": "image/jpeg",
+      "minIntensity": 52,
+      "name": "Normal",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "normal",
+      "uri": "ukgpcapcw_8K_Normal.jpg"
+    },
+    {
+      "averageColor": "#B2B2B2",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 4113611,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Opacity",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "opacity",
+      "uri": "ukgpcapcw_8K_Opacity.exr"
+    },
+    {
+      "averageColor": "#B2B2B2",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 985683,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Opacity",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "opacity",
+      "uri": "ukgpcapcw_8K_Opacity.jpg"
+    },
+    {
+      "averageColor": "#CCCCCC",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 166701247,
+      "maxIntensity": 248,
+      "mimeType": "image/x-exr",
+      "minIntensity": 167,
+      "name": "Roughness",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "ukgpcapcw_8K_Roughness.exr"
+    },
+    {
+      "averageColor": "#CCCCCC",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 16464614,
+      "maxIntensity": 248,
+      "mimeType": "image/jpeg",
+      "minIntensity": 167,
+      "name": "Roughness",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "ukgpcapcw_8K_Roughness.jpg"
+    },
+    {
+      "averageColor": "#383838",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 98118973,
+      "maxIntensity": 56,
+      "mimeType": "image/x-exr",
+      "minIntensity": 56,
+      "name": "Specular",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "specular",
+      "uri": "ukgpcapcw_8K_Specular.exr"
+    },
+    {
+      "averageColor": "#383838",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 6468838,
+      "maxIntensity": 56,
+      "mimeType": "image/jpeg",
+      "minIntensity": 56,
+      "name": "Specular",
+      "physicalSize": "0.25x0.25",
+      "resolution": "8192x8192",
+      "type": "specular",
+      "uri": "ukgpcapcw_8K_Specular.jpg"
+    }
+  ],
+  "meta": [
+    {
+      "key": "scanArea",
+      "name": "Scan Area",
+      "value": "0.25x0.25 m"
+    },
+    {
+      "key": "height",
+      "name": "Height",
+      "value": "0.024 m"
+    },
+    {
+      "key": "tileable",
+      "name": "Tileable",
+      "value": false
+    },
+    {
+      "key": "tiling_directions",
+      "name": "Tiling Directions",
+      "value": []
+    },
+    {
+      "key": "texelDensity",
+      "name": "Texel Density",
+      "value": "32768 px/m"
+    },
+    {
+      "key": "calibration",
+      "name": "Calibration",
+      "value": "GretagMacbeth ColorChecker Color Rendition Chart"
+    },
+    {
+      "key": "scanner",
+      "name": "Scanner",
+      "value": "MKX"
+    }
+  ],
+  "models": [],
+  "name": "Ventilation Flap",
+  "pack": null,
+  "physicalSize": null,
+  "points": 1,
+  "previews": {
+    "images": [
+      {
+        "contentLength": 188981,
+        "resolution": "360x360",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "ukgpcapcw_Grid_360.png"
+      },
+      {
+        "contentLength": 251581,
+        "resolution": "420x420",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "ukgpcapcw_Grid_420.png"
+      },
+      {
+        "contentLength": 700233,
+        "resolution": "720x720",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "ukgpcapcw_Grid_720.png"
+      },
+      {
+        "contentLength": 936647,
+        "resolution": "840x840",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "ukgpcapcw_Grid_840.png"
+      },
+      {
+        "contentLength": 2026854,
+        "resolution": "1440x768",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "ukgpcapcw_PopupClay_1440.png"
+      },
+      {
+        "contentLength": 3715157,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "ukgpcapcw_PopupClay_1920.png"
+      },
+      {
+        "contentLength": 7705644,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "ukgpcapcw_PopupClay_2880.png"
+      },
+      {
+        "contentLength": 13669121,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "ukgpcapcw_PopupClay_3840.png"
+      },
+      {
+        "contentLength": 1999922,
+        "resolution": "1440x768",
+        "tags": [
+          "preview"
+        ],
+        "uri": "ukgpcapcw_Popup_1440.png"
+      },
+      {
+        "contentLength": 3723499,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview"
+        ],
+        "uri": "ukgpcapcw_Popup_1920.png"
+      },
+      {
+        "contentLength": 7757259,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "ukgpcapcw_Popup_2880.png"
+      },
+      {
+        "contentLength": 14467120,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "ukgpcapcw_Popup_3840.png"
+      }
+    ],
+    "relativeSize": "1x1",
+    "scaleReferences": []
+  },
+  "process_date": "2024-04-17 01:57:30",
+  "properties": [],
+  "referencePreviews": {
+    "maps": [],
+    "models": []
+  },
+  "references": [],
+  "revised": false,
+  "revision": 0,
+  "semanticTags": {
+    "architectural_style": {},
+    "asset_type": "decal",
+    "color": [
+      "Gray"
+    ],
+    "contains": [
+      "Metal",
+      "Aluminum",
+      "ventilation grill",
+      "Vent",
+      "Air Vent Cover",
+      "slits"
+    ],
+    "country": "Sweden",
+    "descriptive": [
+      "Old",
+      "worn",
+      "painted",
+      "dull"
+    ],
+    "environment": [
+      "urban",
+      "industrial"
+    ],
+    "industry": [
+      "archviz",
+      "games",
+      "VFX"
+    ],
+    "interior_exterior": [
+      "exterior"
+    ],
+    "locations": {
+      "Europe": {
+        "Sweden": {}
+      }
+    },
+    "maxSize": 0.25,
+    "minSize": 0.25,
+    "name": "Ventilation Flap",
+    "orientation": [
+      "wall"
+    ],
+    "region": "Europe",
+    "resolution": 8192,
+    "state": [
+      "old"
+    ],
+    "subject_matter": "manmade",
+    "theme": [
+      "urban",
+      "outdoor",
+      "industrial",
+      "Wall Openings",
+      "Ducting Vents",
+      "air circulation",
+      "walls",
+      "doors",
+      "exteriors"
+    ]
+  },
+  "tags": [
+    "decal",
+    "urban",
+    "outdoor",
+    "metal",
+    "old",
+    "worn"
+  ],
+  "texelDensity": 32768,
+  "texture_type": "basic",
+  "ue_plugin_archives": [
+    {
+      "contentLength": 135179333,
+      "gltfVersion": "2.0",
+      "tier": 0,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_0/ukgpcapcw_tier_0.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 45736802,
+      "gltfVersion": "2.0",
+      "tier": 1,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_1/ukgpcapcw_tier_1.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 13095680,
+      "gltfVersion": "2.0",
+      "tier": 2,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_2/ukgpcapcw_tier_2.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 2052786,
+      "gltfVersion": "2.0",
+      "tier": 3,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_3/ukgpcapcw_tier_3.zip",
+      "version": 1
+    }
+  ],
+  "version": 2
+}

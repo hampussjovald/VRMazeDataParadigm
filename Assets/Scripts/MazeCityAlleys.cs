@@ -15,8 +15,8 @@ public partial class MazeCityGenerator
     // =====================================================================
 
     [Header("Alley mood (dark alleys)")]
-    [Tooltip("Master switch for everything in this section. Only the narrowest kind of street (the alley) is changed.")]
-    public bool alleyMood = true;
+    [Tooltip("Master switch for everything in this section (the dark shade over the alleys and the dark colour grade). Off by default: all streets are the same narrow size and none is darkened. Only the narrowest kind of street (the alley) is changed, and only if there are two or more kinds of street.")]
+    public bool alleyMood = false;
     [Tooltip("How dark the middle of an alley gets. 0 = like any other street, 1 = almost black.")]
     [Range(0f, 1f)] public float alleyDarkness = 0.75f;
     [Tooltip("Metres from the mouth of an alley over which the darkness fades in. Longer = a softer transition.")]

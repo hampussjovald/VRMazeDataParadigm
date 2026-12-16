@@ -7,8 +7,8 @@ using UnityEngine.XR;
 /// Put it on the XR Origin (XR Rig). If a headset IS running, it switches itself off,
 /// so you can leave it in the scene permanently.
 ///
-/// Movement uses the same acceleration and friction model as Source (CS:GO / CS2):
-/// you speed up quickly, stop quickly and slide a little when you let go.
+/// Movement is direct, as in the first version: full speed the moment a key goes down,
+/// and a stop the moment it is released. No acceleration, no sliding.
 ///
 /// Controls:
 ///   WASD / arrow keys = walk, mouse = look, Esc = free the cursor, click = capture it again.
@@ -32,18 +32,6 @@ public class DesktopTestController : MonoBehaviour
     [Tooltip("Top walking speed in m/s. Keep this the same as the VR move speed so test data looks like real data.")]
     public float walkSpeed = 1.5f;
     public float mouseSensitivity = 0.1f;
-
-    [Header("Movement feel (Source engine / CS:GO values)")]
-    [Tooltip("sv_accelerate. Higher = reaches top speed faster. CS:GO uses 5.5, which is about 0.2 s to full speed.")]
-    public float groundAcceleration = 5.5f;
-    [Tooltip("sv_friction. Higher = stops faster. CS:GO uses 5.2.")]
-    public float friction = 5.2f;
-    [Tooltip("Below this fraction of top speed, friction slows you at a constant rate (sv_stopspeed / max speed = 80 / 250).")]
-    public float stopSpeedFraction = 0.32f;
-    [Tooltip("sv_airaccelerate. Only matters when you step off a kerb or fall.")]
-    public float airAcceleration = 12f;
-    [Tooltip("Most speed you can add while in the air, in m/s (30 Source units).")]
-    public float airSpeedCap = 0.6f;
 
     [Header("Test aids: slow walk, crouch, zoom, no-clip")]
     [Tooltip("Master switch. Turn OFF for real participants.")]
@@ -72,11 +60,9 @@ public class DesktopTestController : MonoBehaviour
     public float noClipFastMultiplier = 3f;
 
     const float StandHeight = 1.8f;
-    const float StickToGround = 5f; // m/s pushed into the floor while grounded, keeps you on it when stepping down kerbs
 
     CharacterController cc;
     float yaw, pitch, verticalVelocity;
-    Vector3 moveVelocity; // horizontal velocity (x, z); y unused
     float baseFov;
     float crouchT; // 0 = standing, 1 = fully crouched
     bool noClip;
@@ -179,35 +165,13 @@ public class DesktopTestController : MonoBehaviour
         crouchT = Mathf.MoveTowards(crouchT, wantCrouch ? 1f : 0f, dt / Mathf.Max(0.01f, crouchTransitionTime));
         ApplyCrouchShape();
 
-        // ---- Source-style movement ----
-        Vector3 wishDir = transform.right * x + transform.forward * z;
-        float wishMag = Mathf.Min(wishDir.magnitude, 1f); // diagonals are not faster
-        wishDir = wishMag > 0f ? wishDir.normalized : Vector3.zero;
-
+        // ---- movement: direct, full speed at once and a stop at once ----
         float maxSpeed = walkSpeed * Mathf.Lerp(1f, crouchSpeedFactor, crouchT);
         if (debug && kb.leftShiftKey.isPressed) maxSpeed *= slowWalkFactor;
-        float wishSpeed = maxSpeed * wishMag;
+        Vector3 move = Vector3.ClampMagnitude(transform.right * x + transform.forward * z, 1f) * maxSpeed;
 
-        if (cc.isGrounded)
-        {
-            ApplyFriction(dt);
-            Accelerate(wishDir, wishSpeed, groundAcceleration, dt);
-            verticalVelocity = -StickToGround;
-        }
-        else
-        {
-            Accelerate(wishDir, Mathf.Min(wishSpeed, airSpeedCap), airAcceleration, dt);
-            verticalVelocity += Physics.gravity.y * dt;
-        }
-
-        if (dt > 0f)
-        {
-            cc.Move(new Vector3(moveVelocity.x, verticalVelocity, moveVelocity.z) * dt);
-            // keep only the speed we really got, so a wall takes away the part that pushed into it
-            Vector3 actual = cc.velocity;
-            moveVelocity.x = actual.x;
-            moveVelocity.z = actual.z;
-        }
+        verticalVelocity = cc.isGrounded ? -1f : verticalVelocity + Physics.gravity.y * dt;
+        cc.Move((move + Vector3.up * verticalVelocity) * dt);
     }
 
     void LateUpdate()
@@ -216,35 +180,6 @@ public class DesktopTestController : MonoBehaviour
         playerCamera.transform.SetPositionAndRotation(
             transform.position + Vector3.up * eye,
             Quaternion.Euler(pitch, yaw, 0f));
-    }
-
-    // Source: friction slows you in proportion to speed, but never less than "stop speed", so you come to a clean stop.
-    void ApplyFriction(float dt)
-    {
-        float speed = new Vector2(moveVelocity.x, moveVelocity.z).magnitude;
-        if (speed < 0.01f)
-        {
-            moveVelocity.x = 0f;
-            moveVelocity.z = 0f;
-            return;
-        }
-        float control = Mathf.Max(speed, walkSpeed * stopSpeedFraction);
-        float newSpeed = Mathf.Max(speed - control * friction * dt, 0f);
-        float scale = newSpeed / speed;
-        moveVelocity.x *= scale;
-        moveVelocity.z *= scale;
-    }
-
-    // Source: add speed only in the wish direction, and only up to the wish speed.
-    void Accelerate(Vector3 wishDir, float wishSpeed, float accel, float dt)
-    {
-        if (wishSpeed <= 0f) return;
-        float current = moveVelocity.x * wishDir.x + moveVelocity.z * wishDir.z;
-        float add = wishSpeed - current;
-        if (add <= 0f) return;
-        float accelSpeed = Mathf.Min(accel * dt * wishSpeed, add);
-        moveVelocity.x += accelSpeed * wishDir.x;
-        moveVelocity.z += accelSpeed * wishDir.z;
     }
 
     void NoClipMove(Keyboard kb, float x, float z)
@@ -265,7 +200,6 @@ public class DesktopTestController : MonoBehaviour
         if (noClip == on) return;
         noClip = on;
         verticalVelocity = 0f;
-        moveVelocity = Vector3.zero;
 
         if (on)
         {

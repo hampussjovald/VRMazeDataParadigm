@@ -194,7 +194,7 @@ MonoBehaviour:
   width: 9
   depth: 7
   seed: 2026
-  loopChance: 0.25
+  loopChance: 0.03
   tileSize: 9
   buildingHeightRange: {x: 10, y: 30}
   sidewalkInset: 2.5
@@ -207,7 +207,35 @@ MonoBehaviour:
   roadMaterial: {fileID: 2100000, guid: e113433f52435d6469cc5e2b713fc7d6, type: 2}
   sidewalkMaterial: {fileID: 2100000, guid: d9b46f80c7016ad4ca22ffa40715531a, type: 2}
   kerbMaterial: {fileID: 2100000, guid: 62fe171b657149e7a2d4b000a2f4ce82, type: 2}
-  buildingMaterials: []
+  buildingMaterials:
+  - {fileID: 2100000, guid: e7796d0065a446558b42c0eb0e1d41da, type: 2}
+  - {fileID: 2100000, guid: d283c7a0be7b4d04916122bbee1ff1dd, type: 2}
+  - {fileID: 2100000, guid: 695844587d0542418e82e33cc9f6556d, type: 2}
+  - {fileID: 2100000, guid: d17864ed095e41f9b1477524146a6777, type: 2}
+  - {fileID: 2100000, guid: dbdcf1742f6a4e3892801ad7f17fcf21, type: 2}
+  - {fileID: 2100000, guid: 58d9abcba7334163a48d78658276231f, type: 2}
+  - {fileID: 2100000, guid: bef6c1b83d8d4c6b9eaec4406f5f3a42, type: 2}
+  roofMaterials:
+  - {fileID: 2100000, guid: 4ba269b145be4bceaeed069b6206a9ab, type: 2}
+  - {fileID: 2100000, guid: 2d21b80bb1184aa281a08dc2ab83601f, type: 2}
+  - {fileID: 2100000, guid: af4d9cce2bd746a3b3caff1bed528c8a, type: 2}
+  - {fileID: 2100000, guid: 50b25a02708f4842ac5d4746776f9e78, type: 2}
+  - {fileID: 2100000, guid: cd0a477b0ceb46c3bfb8635ecdbdc89b, type: 2}
+  - {fileID: 2100000, guid: 4ba269b145be4bceaeed069b6206a9ab, type: 2}
+  flatRoofMaterial: {fileID: 2100000, guid: f12dec9a9f404142a0ea092417656df4, type: 2}
+  facadeTrimMaterials:
+  - {fileID: 2100000, guid: cc0d34e25c104862910f659e90370cae, type: 2}
+  - {fileID: 2100000, guid: f7a1ce4feedc4124afc5f346492d6534, type: 2}
+  - {fileID: 2100000, guid: f984dc3d032747d78e8c99638f1a1145, type: 2}
+  facadeStoneMaterial: {fileID: 2100000, guid: 81be27ab9ba5424b862053dbaa983555, type: 2}
+  facadeMetalMaterial: {fileID: 2100000, guid: 9d13895f4e984f6ea30303977c485e99, type: 2}
+  facadeZincMaterial: {fileID: 2100000, guid: b6409e697b564c889ceb33f6ae5fd19f, type: 2}
+  facadeGlassMaterial: {fileID: 2100000, guid: f81c8ac456b1a5742b02088c3d45dea2, type: 2}
+  facadeCladdingMaterial: {fileID: 2100000, guid: 6f21a5b6781b4b9da7154861c9d027b9, type: 2}
+  facadeAwningMaterials:
+  - {fileID: 2100000, guid: 3342d0813c6444159fdb90f3e01a3a25, type: 2}
+  - {fileID: 2100000, guid: 899e4d2ab53a4185abd4c5d31387ff62, type: 2}
+  - {fileID: 2100000, guid: d34a2b83e2d4409aa3e133c1dbfcd0ee, type: 2}
   landmarkMaterial: {fileID: 0}
   goalMaterial: {fileID: 0}
   xrOrigin: {fileID: 838683009}

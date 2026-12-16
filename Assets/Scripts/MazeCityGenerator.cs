@@ -18,14 +18,20 @@ public enum TileType { Building, Corridor, Turn, Intersection, DeadEnd, Start, G
 public partial class MazeCityGenerator : MonoBehaviour
 {
     [Header("Maze layout")]
+    [Tooltip("Study map 1-4: four fixed layouts picked to be equally hard (a full 12 x 12 square, shortest route 0.38-0.41 km, 38-41 junctions, 11-15 dead ends, 14-15 loops (shortcuts), no dead-end branch deeper than 4 sections so every long arm connects back into the maze, no straight stretch longer than 2 sections, each leaving the city on another side). While this is 1-4, Width, Depth, Seed, Loop Chance, Windiness, Max Straight and Irregular Shape (off) are replaced by the values the maps were picked with. 0 = use those settings as they are.")]
+    [Range(0, 4)] public int map = 1;
+    [Tooltip("The seeds of study maps 1 to 4.")]
+    public int[] mapSeeds = { 4013, 3680, 2912, 221 };
     [Min(2)] public int width = 8;
     [Min(2)] public int depth = 8;
     [Tooltip("Keep this fixed so every participant gets the identical maze. Report it in your method section.")]
     public int seed = 2026;
-    [Tooltip("Chance to remove extra walls, which creates loops and therefore real route choices.")]
-    [Range(0f, 0.3f)] public float loopChance = 0.25f;
+    [Tooltip("Chance to remove extra walls, which creates loops (shortcuts). 0 = a perfect maze: one route, every wrong turn is a dead end. 0.03 = about 90% maze with a rare shortcut. 0.25 = a city grid with many alternative routes. 0.7 = loops all over the city, which is what the study maps use. 1 = as many loops as the Max Straight rule allows.")]
+    [Range(0f, 1f)] public float loopChance = 0.03f;
     [Tooltip("How winding the maze is. 1 = long winding corridors with few side streets, lower = a more branching maze with more dead ends and more choices at every crossing.")]
-    [Range(0.2f, 1f)] public float windiness = 0.3f;
+    [Range(0.2f, 1f)] public float windiness = 0.4f;
+    [Tooltip("The longest straight stretch of open street, counted in street sections from crossing to crossing. 2 means the maze has to turn at least every second section, so you never see far down a street. 0 = no limit.")]
+    [Range(0, 8)] public int maxStraight = 2;
 
     [Header("Dimensions (metres)")]
     [Tooltip("Old uniform tiles. Only used when Realistic Scale is off (see the City scale section).")]
@@ -65,7 +71,7 @@ public partial class MazeCityGenerator : MonoBehaviour
     [Tooltip("How many metres one copy of the sidewalk texture covers. The paving texture shows about 4 slabs across, so 2 m = 0.5 m slabs.")]
     public float sidewalkTextureMetres = 2f;
     [Tooltip("How many metres one copy of a building texture covers.")]
-    public float buildingTextureMetres = 4f;
+    public float buildingTextureMetres = 2.2f;
 
     [Header("Landmarks (optional)")]
     [Tooltip("Number of distinct landmark buildings placed next to intersections. 0 = none.")]
@@ -137,6 +143,7 @@ public partial class MazeCityGenerator : MonoBehaviour
     [ContextMenu("Generate")]
     public void Generate()
     {
+        ApplyStudyMap();
         rng = new System.Random(seed);
         gw = width * 2 + 1;
         gd = depth * 2 + 1;
@@ -149,6 +156,21 @@ public partial class MazeCityGenerator : MonoBehaviour
         PickLandmarks();
         BuildCity();
         PlacePlayer();
+        ApplyLook();   // tone mapping, colour grade, quality level (MazeCityLook.cs); only in Play mode
+        Debug.Log($"[MazeCity] map {map}, seed {seed}, {width}x{depth}: shortest route {ShortestPathMetres:F0} m");
+    }
+
+    // Study maps 1-4 are fixed layouts: the settings that shape the maze are replaced by the values the maps were picked with.
+    void ApplyStudyMap()
+    {
+        if (map < 1 || mapSeeds == null || map > mapSeeds.Length) return;
+        seed = mapSeeds[map - 1];
+        width = 12;
+        depth = 12;
+        irregularShape = false;   // a full square, no cut-off corners
+        windiness = 0.9f;
+        loopChance = 0.7f;
+        maxStraight = 2;
     }
 
     // =====================================================================
@@ -292,7 +314,7 @@ public partial class MazeCityGenerator : MonoBehaviour
             foreach (var d in dirs)
             {
                 Vector2Int n = cur + d;
-                if (n.x > 0 && n.x < gw - 1 && n.y > 0 && n.y < gd - 1 && ActiveNode(n.x, n.y) && !open[n.x, n.y])
+                if (n.x > 0 && n.x < gw - 1 && n.y > 0 && n.y < gd - 1 && ActiveNode(n.x, n.y) && !open[n.x, n.y] && StraightRunAllowed(cur, d))
                 {
                     options.Add(n);
                     keep.Add(KeepOpen(cur.x, cur.y, d));
@@ -308,6 +330,8 @@ public partial class MazeCityGenerator : MonoBehaviour
             cells.Add(next);
         }
 
+        JoinStrayCrossings(dirs);
+
         // Extra openings -> loops -> several possible routes
         for (int x = 1; x < gw - 1; x++)
             for (int z = 1; z < gd - 1; z++)
@@ -316,12 +340,61 @@ public partial class MazeCityGenerator : MonoBehaviour
                 if (!wallBetweenCells || open[x, z]) continue;
                 // only between two crossings that are part of the city
                 bool bothUsed = x % 2 == 1 ? ActiveNode(x, z - 1) && ActiveNode(x, z + 1) : ActiveNode(x - 1, z) && ActiveNode(x + 1, z);
-                if (bothUsed && rng.NextDouble() < loopChance * LoopFactor(x, z))
+                if (bothUsed && rng.NextDouble() < loopChance * LoopFactor(x, z)
+                    && StraightRunAllowed(x % 2 == 1 ? new Vector2Int(x, z - 1) : new Vector2Int(x - 1, z), x % 2 == 1 ? new Vector2Int(0, 2) : new Vector2Int(2, 0)))
                     open[x, z] = true;
             }
 
         PickExit();
         open[GoalTile.x, GoalTile.y] = true; // exit in the outer wall
+    }
+
+    // Length, in street sections, of the straight stretch of open street that opening the section from crossing "origin"
+    // in direction d (a step of two cells) would make, counting the open sections that already continue it on both sides.
+    int StraightRun(Vector2Int origin, Vector2Int d)
+    {
+        int ux = d.x / 2, uz = d.y / 2;
+        int run = 1;
+        int x = origin.x, z = origin.y;
+        while (IsOpen(x - ux, z - uz)) { run++; x -= 2 * ux; z -= 2 * uz; }
+        x = origin.x + d.x; z = origin.y + d.y;
+        while (IsOpen(x + ux, z + uz)) { run++; x += 2 * ux; z += 2 * uz; }
+        return run;
+    }
+
+    bool StraightRunAllowed(Vector2Int origin, Vector2Int d)
+    {
+        return maxStraight <= 0 || StraightRun(origin, d) <= maxStraight;
+    }
+
+    // The straight-run limit can leave a crossing with no allowed way in. Such crossings are joined anyway, by the
+    // connection that makes the shortest straight stretch, so every crossing of the city stays reachable.
+    void JoinStrayCrossings(Vector2Int[] dirs)
+    {
+        if (maxStraight <= 0) return;
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (int x = 1; x < gw - 1; x += 2)
+                for (int z = 1; z < gd - 1; z += 2)
+                {
+                    if (!ActiveNode(x, z) || open[x, z]) continue;
+                    int bestRun = int.MaxValue;
+                    Vector2Int bestFrom = Vector2Int.zero;
+                    foreach (var d in dirs)
+                    {
+                        var origin = new Vector2Int(x + d.x, z + d.y);
+                        if (!ActiveNode(origin.x, origin.y) || !open[origin.x, origin.y]) continue;
+                        int run = StraightRun(origin, new Vector2Int(-d.x, -d.y));
+                        if (run < bestRun) { bestRun = run; bestFrom = origin; }
+                    }
+                    if (bestRun == int.MaxValue) continue;
+                    open[x, z] = true;
+                    open[(x + bestFrom.x) / 2, (z + bestFrom.y) / 2] = true;
+                    changed = true;
+                }
+        }
     }
 
     // The exit is the outline crossing that is farthest from the start by the route you have to walk (not as the crow
@@ -1255,7 +1328,7 @@ public partial class MazeCityGenerator : MonoBehaviour
     // The exit road ends in a building, so it is a dead-end alley and there is nothing to walk out into.
     void CreateExitWall(Transform parent)
     {
-        if (!realisticScale) return;
+        if (!realisticScale || exitIsLot) return;   // normally the exit building is a lot with a facade (MakeExitLot); this slab is the fallback
 
         float gap = GoalOut.y != 0 ? swX[GoalTile.x] : swZ[GoalTile.y];             // the footways beside the road
         float h = groundFloorHeight + 4f * floorHeight + roofAllowance;              // five storeys
