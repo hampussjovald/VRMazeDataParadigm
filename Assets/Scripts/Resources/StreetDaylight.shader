@@ -63,16 +63,24 @@ Shader "City/StreetDaylight"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 
             TEXTURE2D(_CitySky); SAMPLER(sampler_CitySky);
+            TEXTURE2D(_CityBounce);
+            TEXTURE2D(_CityDirection);
+            TEXTURE2D(_CityRelief);
+            float4 _CityReliefScale;
             float4x4 _CityWorldToLocal;
             float4 _CityBounds;
 
-            Varyings StreetVertex(Attributes attrs, float3 wear : TEXCOORD3, out float3 patina : TEXCOORD10)
+            Varyings StreetVertex(Attributes attrs, float4 wear : TEXCOORD3, out float4 patina : TEXCOORD10)
             {
-                patina = wear;
+                // Only generated wall charts have a negative fourth component.
+                // UV0, absent channels and unrelated scan UVs carry no shelter.
+                patina = wear.w <= -1.0 ? wear : float4(0,0,0,-1);
+                if (patina.x >= 0.0)
+                    patina.zw = float2(patina.z, -patina.w - 1.0) * _CityReliefScale.xy;
                 return LitPassVertex(attrs);
             }
 
-            half4 StreetFragment(Varyings input, float3 patina : TEXCOORD10) : SV_Target
+            half4 StreetFragment(Varyings input, float4 patina : TEXCOORD10) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -86,11 +94,18 @@ Shader "City/StreetDaylight"
                     if (abs(n.x) > 0.97h) n = half3(1,0,0);
                     else if (abs(n.z) > 0.97h) n = half3(0,0,1);
                     half grazing = 1.0h - saturate(abs(dot(n,view)));
-                    half3 env = GlossyEnvironmentReflection(reflect(-view,n), pos, 0.37h, 1.0h,
+                    float3 ray = reflect(-view, n);
+                    // A slight, fixed bow in the glass bends reflected lines. Keep
+                    // the response broad, even at grazing angles and in stereo.
+                    float across = dot(pos.xz, float2(-n.z, n.x));
+                    ray.y += 0.006 * sin(pos.y * 5.3 + across * 1.8);
+                    half3 env = GlossyEnvironmentReflection(ray, pos, 0.24h, 1.0h,
                         GetNormalizedScreenSpaceUV(input.positionCS));
                     half3 navy = _BaseColor.rgb * 0.68h;
-                    half3 soft = env / (1.0h + env * 1.8h);
-                    half amount = 0.032h + 0.145h * grazing * grazing * grazing;
+                    half luminance = dot(env, half3(0.2126h,0.7152h,0.0722h));
+                    half3 soft = lerp(env, luminance.xxx, 0.34h) / (1.0h + luminance * 2.4h);
+                    half elevation = smoothstep(-0.15h, 0.65h, ray.y);
+                    half amount = 0.076h + 0.052h * elevation + 0.17h * grazing * grazing * grazing;
                     return half4(navy + soft * amount, 1);
                 #else
                     float2 uv = input.uv;
@@ -103,24 +118,47 @@ Shader "City/StreetDaylight"
                     InitializeInputData(input, surface.normalTS, lighting);
                     InitializeBakedGIData(input, lighting);
 
-                    // Sample outside the footprint even on recessed surfaces.
-                    // R and G are sky visibility at low and upper floors, B is
-                    // warm reflected light, A is proximity to a building.
+                    // Lookup in generator metres, independent of screen position and eye.
+                    // Project bays onto their host facade to keep the stone courses lit together.
                     float3 p = mul(_CityWorldToLocal, float4(pos,1)).xyz;
                     float2 outward = mul((float3x3)_CityWorldToLocal, n).xz;
-                    // A negative wear value marks a bay, with the remaining
-                    // two components mapping its sky sample onto the host wall.
-                    float2 skyPoint = p.xz + outward * 0.91;
+                    float2 skyPoint = p.xz + outward * 0.16;
                     if (patina.x < -0.5) skyPoint += patina.yz;
                     float2 mapUV = (skyPoint - _CityBounds.xy) * _CityBounds.zw;
                     half4 sky = SAMPLE_TEXTURE2D(_CitySky, sampler_CitySky, mapUV);
-                    half above = smoothstep(0.0, 10.0, p.y);
-                    half visible = lerp(sky.r, sky.g, above);
-                    visible = lerp(visible, 1.0h, smoothstep(10.0, 21.0, p.y));
-                    half contact = sky.a * (1.0h - smoothstep(0.0, 1.25, p.y));
-                    half3 skylight = lerp(half3(0.58h,0.65h,0.75h), half3(1.43h,1.46h,1.48h), visible);
-                    half3 bounce = half3(0.38h,0.25h,0.14h) * sky.b * (1.0h - above * 0.72h);
-                    lighting.bakedGI *= (skylight + bounce) * (1.0h - 0.32h * contact);
+                    half4 lightReturn = SAMPLE_TEXTURE2D(_CityBounce, sampler_CitySky, mapUV);
+                    half4 direction = SAMPLE_TEXTURE2D(_CityDirection, sampler_CitySky, mapUV) - 0.5h;
+                    half2 incident = lerp(direction.xy, direction.zw, saturate((p.y - 1.0) / 6.0));
+                    half2 facing = mul((float3x3)_CityWorldToLocal, lighting.normalWS).xz;
+                    half side = clamp(1.7h * dot(incident, facing), -0.34h, 0.48h);
+                    side *= 1.0h - smoothstep(7.0, 17.0, p.y);
+                    half low = saturate((7.0 - p.y) / 6.0);
+                    half high = saturate((p.y - 7.0) / 7.0);
+                    half3 weights = half3(low, 1.0h - low - high, high);
+                    half visible = lerp(dot(weights, sky.rgb), 1.0h, smoothstep(14.0, 22.0, p.y));
+                    half walls = dot(weights, lightReturn.rgb) * (1.0h - smoothstep(14.0, 22.0, p.y));
+                    half street = lightReturn.a * (1.0h - smoothstep(0.0, 5.0, p.y)) * saturate(1.0h - n.y);
+
+                    // Cool sky in open shade, warmer spill from lit masonry and the street.
+                    // The diffuse floor keeps deep courts readable without filling every corner.
+                    half3 skylight = lerp(half3(0.45h,0.52h,0.64h), half3(1.43h,1.48h,1.53h), visible);
+                    half3 bounce = half3(0.88h,0.64h,0.42h) * (walls + 0.42h * street);
+                    // Vary fill with the actual perturbed surface direction. A dark
+                    // knot or mortar joint has the same incident light as its edges.
+                    lighting.bakedGI *= (skylight + bounce) * (1.0h + side);
+
+                    // Occlude indirect diffuse and specular together, including the stone
+                    // returns. Leave URP's direct solar shadow and material normals intact.
+                    half edge = saturate(patina.x);
+                    half reveal = saturate(patina.x - 1.0);
+                    half contact = 0.0h;
+                    if (patina.w > 0.0)
+                        contact = SAMPLE_TEXTURE2D_LOD(_CityRelief, sampler_CitySky, patina.zw, 0).r;
+                    // A kerb or a step isn't the foot of a building. Use distance to
+                    // the footprint instead of darkening every low vertical normal.
+                    half foot = sky.a * (1.0h - smoothstep(0.13, 0.91, p.y));
+                    surface.occlusion *= (1.0h - 0.56h * foot) * (1.0h - contact)
+                        * (1.0h - 0.24h * edge - 0.33h * reveal);
 
                     #if defined(CITY_PLASTER) || defined(CITY_BRICK) || defined(CITY_ROAD)
                         // A second, large-scale sample of the actual scanned surface
@@ -142,10 +180,8 @@ Shader "City/StreetDaylight"
                         #if !defined(CITY_ROAD)
                             // Distances are attached to the actual mesh openings.
                             // The scan modulates weathering, never the light visibility.
-                            half reveal = saturate(patina.x - 1.0);
-                            half edge = saturate(patina.x);
-                            lighting.bakedGI *= (1.0h - 0.20h * edge * edge * edge - 0.28h * reveal);
-                            half streak = smoothstep(0.24h, 1.02h, patina.y + grain * 1.6h);
+                            half runoff = patina.x < -0.5 ? 0.0h : patina.y;
+                            half streak = smoothstep(0.24h, 1.02h, runoff + grain * 1.6h);
                             surface.albedo *= lerp(half3(1,1,1), half3(0.77,0.75,0.7), streak);
                             half damp = 1.0h - smoothstep(0.1, 1.12 + grain * 2.0, p.y);
                             surface.albedo *= lerp(half3(1,1,1), half3(0.71,0.69,0.65), damp);
@@ -159,6 +195,10 @@ Shader "City/StreetDaylight"
                     float rough = 1.0 - surface.smoothness;
                     surface.smoothness = 1.0h - saturate(sqrt(rough * rough + variance));
                     half4 lit = UniversalFragmentPBR(lighting, surface);
+                    // A gentle toe before ACES retains the grain of shaded stone
+                    // without raising black or desaturating sunlit plaster.
+                    half luma = dot(lit.rgb, half3(0.2126h,0.7152h,0.0722h));
+                    lit.rgb *= 1.0h + 0.48h / (1.0h + 24.0h * max(0.0h, luma));
                     return half4(MixFog(lit.rgb,lighting.fogCoord),1);
                 #endif
             }

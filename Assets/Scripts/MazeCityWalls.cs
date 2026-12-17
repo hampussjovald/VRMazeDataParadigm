@@ -1,20 +1,19 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// The walls of the buildings: not a perfect box. Another part of MazeCityGenerator (partial class).
-//   - the vertical corners are rounded a little (a plastered or brick corner is never a razor edge, and where two houses meet
-//     the joint shows as a soft groove instead of one endless wall);
+// Building shells for MazeCityGenerator.
+//   - exposed vertical corners are rounded, shared corners meet flush;
 //   - shallow relief in the mesh fades to the reference plane at openings, footings, eaves and corners;
 //   - windows and doors are set INTO the wall: MazeCityDecor.cs asks for a hole for each of them (AddWallOpening) and, when the
 //     decor is done, every building that got holes gets its wall mesh made again with them (ApplyWallOpenings). A hole has a
-//     reveal (the four sides going into the wall) and a back panel, so nothing can be seen through it: navy glass behind a
+//     straight or arched reveal and a back panel, so nothing can be seen through it: navy glass behind a
 //     window, dark wood behind a door. Far away, where the window and door models are switched off (Decor Cull Distance), these
 //     panels are what is seen of them.
 // The collider is still the plain box.
 public partial class MazeCityGenerator
 {
     [Header("Walls (not perfect boxes)")]
-    [Tooltip("Radius of the rounded vertical corners of the buildings (metres). 0 = sharp box corners.")]
+    [Tooltip("Radius of exposed building corners in metres. Shared corners stay square. Set to 0 for sharp corners everywhere.")]
     [Range(0f, 0.12f)] public float wallCornerRadius = 0.04f;
     [Tooltip("How uneven the walls look in grazing light (millimetre-scale relief between openings). 0 = perfectly flat.")]
     [Range(0f, 2f)] public float wallWaviness = 1f;
@@ -38,7 +37,7 @@ public partial class MazeCityGenerator
         public float u0, u1;     // along the wall (x or z)
         public float y0, y1;     // height
         public float depth;      // how deep the reveal is
-        public float fanlight;
+        public float fanlight, archRise;
         public bool glazed;
         public bool floor;       // the hole reaches the ground (a door): no sill face at the bottom
     }
@@ -50,31 +49,64 @@ public partial class MazeCityGenerator
         public Material lining;
         public Vector3 center, size;
         public float metres;
+        public WallWrap wrap;
+        public readonly WallChart[] charts = new WallChart[4];
     }
 
     readonly Dictionary<int, List<WallOpening>> wallOpenings = new Dictionary<int, List<WallOpening>>();
     readonly Dictionary<int, ShellInfo> wallShells = new Dictionary<int, ShellInfo>();
     int wallOpeningCount;
 
-    // Unroll the four walls and their quarter circles as one strip. The start
-    // is the right rear tangent, moving towards +Z. Match a whole number of
-    // base texture repeats at the closing seam, including the material scale.
+    // Corners run counterclockwise from (+X,+Z). A party wall can end
+    // partway along a neighbour, so test each corner independently.
+    static int JoinedCorners(List<Lot> lots, int index)
+    {
+        Lot a = lots[index];
+        int mask = 0;
+        const float tolerance = 0.05f; // same contact tolerance as CollectDecorSegs
+        for (int i = 0; i < lots.Count && mask != 15; i++)
+        {
+            if (i == index) continue;
+            Lot b = lots[i];
+            if (a.xa > b.xb + tolerance || a.xb < b.xa - tolerance ||
+                a.za > b.zb + tolerance || a.zb < b.za - tolerance) continue;
+            bool left = a.xa >= b.xa - tolerance, right = a.xb <= b.xb + tolerance;
+            bool back = a.za >= b.za - tolerance, front = a.zb <= b.zb + tolerance;
+            if (right && front) mask |= 1;
+            if (left && front) mask |= 2;
+            if (left && back) mask |= 4;
+            if (right && back) mask |= 8;
+        }
+        return mask;
+    }
+
+    // Unroll from the rear tangent of the right wall. A square corner
+    // consumes two straight extensions instead of a quarter circumference.
     readonly struct WallWrap
     {
-        readonly float hx, hz, arc, scale, phase, metres;
+        public readonly float radius;
+        readonly int joined;
+        readonly float hx, hz, scale, phase, metres;
+        readonly float front, left, back;
 
-        public WallWrap(float width, float depth, float radius, float repeat, Material material, Vector3 centre)
+        public bool Round(int corner) => radius > 0f && (joined & (1 << corner)) == 0;
+
+        public WallWrap(float width, float depth, float radius, float repeat, Material material, Vector3 centre, int joined = 0)
         {
+            this.joined = joined;
+            this.radius = radius;
             hx = width * 0.5f - radius;
             hz = depth * 0.5f - radius;
-            arc = Mathf.PI * radius * 0.5f;
+            float Turn(int i) => radius * ((joined & (1 << i)) == 0 ? Mathf.PI * 0.5f : 2f);
+            front = 2f * hz + Turn(0);
+            left = front + 2f * hx + Turn(1);
+            back = left + 2f * hz + Turn(2);
+            float perimeter = back + 2f * hx + Turn(3);
             metres = Mathf.Max(0.01f, repeat);
             float tiles = material != null && material.HasProperty("_BaseMap")
                 ? Mathf.Abs(material.GetTextureScale("_BaseMap").x) : 1f;
-            float perimeter = 4f * (hx + hz + arc);
             float count = perimeter * tiles / metres;
             scale = count >= 4f ? Mathf.Round(count) / (perimeter * tiles) : 1f / metres;
-            // Shift neighbouring lots horizontally without changing the coursing height.
             phase = Mathf.Repeat(centre.x * 0.317f + centre.z * 0.613f, 1f);
         }
 
@@ -82,18 +114,18 @@ public partial class MazeCityGenerator
         {
             float path;
             if (normal.x > 0.5f) path = hz + u;
-            else if (normal.z > 0.5f) path = 2f * hz + arc + hx - u;
-            else if (normal.x < -0.5f) path = 2f * (hz + hx + arc) + hz - u;
-            else path = 4f * hz + 2f * hx + 3f * arc + hx + u;
+            else if (normal.z > 0.5f) path = front + hx - u;
+            else if (normal.x < -0.5f) path = left + hz - u;
+            else path = back + hx + u;
             return new Vector2(phase + path * scale, y / metres);
         }
 
-        public Vector2 Corner(float startAngle, float angle, float y)
+        public Vector2 Corner(int side, float angle, float y)
         {
-            int side = Mathf.RoundToInt(startAngle / (0.5f * Mathf.PI));
-            float start = 2f * hz + (side >= 1 ? 2f * hx : 0f)
-                        + (side >= 2 ? 2f * hz : 0f) + (side >= 3 ? 2f * hx : 0f);
-            return new Vector2(phase + (start + angle * arc / (0.5f * Mathf.PI)) * scale, y / metres);
+            float start = side == 0 ? 2f * hz : side == 1 ? front + 2f * hx :
+                          side == 2 ? left + 2f * hz : back + 2f * hx;
+            float path = start + (angle - side * (0.5f * Mathf.PI)) * radius;
+            return new Vector2(phase + path * scale, y / metres);
         }
     }
 
@@ -111,13 +143,13 @@ public partial class MazeCityGenerator
 
     // A building: like CreateBox (same size, same UVs, one material, a box collider), but with rounded vertical corners and
     // softly uneven shading on the walls. Falls back to CreateBox when the textures are not tiled (shell = false then).
-    GameObject CreateBuildingShell(string name, Transform parent, Vector3 center, Vector3 size, Material mat, float metresPerRepeat, out bool shell)
+    GameObject CreateBuildingShell(string name, Transform parent, Vector3 center, Vector3 size, Material mat, float metresPerRepeat, WallWrap wrap, out bool shell)
     {
         shell = false;
         if (!tileTextures || metresPerRepeat <= 0f || size.x <= 0.05f || size.y <= 0.05f || size.z <= 0.05f)
             return CreateBox(name, parent, center, size, mat, metresPerRepeat);
         int glassSub, darkSub;
-        Mesh mesh = BuildShellMesh(name, center, size, metresPerRepeat, mat, null, out glassSub, out darkSub);
+        Mesh mesh = BuildShellMesh(name, center, size, metresPerRepeat, wrap, null, out glassSub, out darkSub);
         if (mesh == null) return CreateBox(name, parent, center, size, mat, metresPerRepeat);
 
         var go = new GameObject(name);
@@ -134,9 +166,9 @@ public partial class MazeCityGenerator
     }
 
     // Remembers a building box so it can get holes later (BuildBuildings)
-    void KeepShell(int lot, GameObject go, Vector3 center, Vector3 size, float metres)
+    void KeepShell(int lot, GameObject go, Vector3 center, Vector3 size, float metres, WallWrap wrap)
     {
-        var info = new ShellInfo();
+        var info = new ShellInfo { wrap = wrap };
         info.go = go;
         info.center = center;
         info.size = size;
@@ -146,7 +178,7 @@ public partial class MazeCityGenerator
 
     // A hole for a window or a door in a free wall of building lot (generator space). False when it does not fit (too close to
     // the end of the wall, too deep for the building, or too close to another hole): then the piece stands on the wall as before.
-    bool AddWallOpening(int lot, DecorSeg s, float u0, float u1, float y0, float y1, float depth, bool floor, float fanlight = 0f, bool glazed = false)
+    bool AddWallOpening(int lot, DecorSeg s, float u0, float u1, float y0, float y1, float depth, bool floor, float fanlight = 0f, bool glazed = false, float archRise = 0f)
     {
         if (!wallRecesses || depth <= 0f) return false;
         ShellInfo shell;
@@ -183,6 +215,14 @@ public partial class MazeCityGenerator
         w.floor = floor;
         w.fanlight = fanlight;
         w.glazed = glazed;
+        w.archRise = Mathf.Min((u1 - u0) * 0.5f, fanlight > 0f ? fanlight - 0.02f : archRise);
+        float jamb = floor ? 0.21f : 0.09f;
+        WallContact(lot, s.normal, u0 - jamb, u1 + jamb, y0 - 0.065f, y1 + 0.13f,
+            floor ? 0.33f : 0.23f, floor ? 0.18f : 0.48f, 0.22f, floor ? 0.42f : 0.36f,
+            w.archRise, jamb);
+        if (!floor)
+            WallContact(lot, s.normal, u0 - 0.11f, u1 + 0.11f, y0 - 0.10f, y0,
+                0.19f, 0.42f, 0.09f, 0.59f);
         list.Add(w);
         wallOpeningCount++;
         return true;
@@ -213,7 +253,7 @@ public partial class MazeCityGenerator
             MeshFilter mf = sh.go.GetComponent<MeshFilter>();
             if (mf == null) continue;
             int glassSub, darkSub;
-            Mesh mesh = BuildShellMesh(sh.go.name, sh.center, sh.size, sh.metres, sh.go.GetComponent<MeshRenderer>().sharedMaterial, kv.Value, out glassSub, out darkSub, sh.lining != null);
+            Mesh mesh = BuildShellMesh(sh.go.name, sh.center, sh.size, sh.metres, sh.wrap, kv.Value, out glassSub, out darkSub, sh.lining != null, sh.charts);
             if (mesh == null) continue;
             Mesh old = mf.sharedMesh;
             mf.sharedMesh = mesh;
@@ -260,27 +300,25 @@ public partial class MazeCityGenerator
         return holeDarkMat;
     }
 
-    // The mesh of a building box (local to its centre): four walls on a grid, four rounded corners, top and bottom, and the
+    // The mesh of a building box (local to its centre): four walls on a grid, exposed corner arcs, top and bottom, and the
     // holes with their reveals. ops = the holes (generator space), or null. The panels at the back of the holes are sub-meshes
     // of their own: glassSub (behind windows) and darkSub (behind doors), -1 when there are none.
-    Mesh BuildShellMesh(string name, Vector3 center, Vector3 size, float metresPerRepeat, Material wallMaterial, List<WallOpening> ops, out int glassSub, out int darkSub, bool lined = false)
+    Mesh BuildShellMesh(string name, Vector3 center, Vector3 size, float metresPerRepeat, WallWrap wrap, List<WallOpening> ops, out int glassSub, out int darkSub, bool lined = false, WallChart[] charts = null)
     {
         glassSub = -1;
         darkSub = -1;
-        float r = ShellRadius(size.x, size.z);
-        var wrap = new WallWrap(size.x, size.z, r, metresPerRepeat, wallMaterial, center);
+        float r = wrap.radius;
         Vector3 hs = size * 0.5f;
 
         var verts = new List<Vector3>(2048);
         var normals = new List<Vector3>(2048);
         var uvs = new List<Vector2>(2048);
-        // UV4 holds shelter at reveals and rain runoff under the ends of sills.
-        // Leave this stream zero on the caps, back panels and rounded corners.
-        var wear = new List<Vector2>(2048);
-        void Wear(float shelter, float runoff)
+        // UV4 ties rain runoff and contacts to the measured opening.
+        var wear = new List<Vector4>(2048);
+        void Wear(Vector4 data)
         {
-            while (wear.Count < verts.Count - 1) wear.Add(Vector2.zero);
-            wear.Add(new Vector2(shelter, runoff));
+            while (wear.Count < verts.Count - 1) wear.Add(Vector4.zero);
+            wear.Add(data);
         }
         var tris = new List<int>(6144);
         var trisGlass = new List<int>(64);
@@ -327,6 +365,20 @@ public partial class MazeCityGenerator
                 float ea = alongU ? h.u0 : h.y0, eb = alongU ? h.u1 : h.y1;
                 if (ea > lo && ea < hi) l.Add(ea);
                 if (eb > lo && eb < hi) l.Add(eb);
+            }
+            // Keep the soft contact bands narrow, independent of the distance
+            // from the jamb or sill to the next regular grid line.
+            void Support(float at)
+            {
+                if (at <= lo || at >= hi) return;
+                for (int i = 0; i < l.Count; i++)
+                    if (Mathf.Abs(at - l[i]) < 0.075f) return;
+                l.Add(at);
+            }
+            foreach (WallOpening h in holes)
+            {
+                Support((alongU ? h.u0 : h.y0) - 0.29f);
+                Support((alongU ? h.u1 : h.y1) + 0.32f);
             }
             int edges = l.Count;
             int steps = Mathf.Max(1, Mathf.CeilToInt((hi - lo) / WallCell));
@@ -375,6 +427,7 @@ public partial class MazeCityGenerator
                 return p - n * d;
             }
 
+            WallChart chart = charts?[WallSide(n)];
             List<float> us = Lines(ua, ub, holes, true);
             List<float> ys = Lines(-hs.y, hs.y, holes, false);
             int row = us.Count;
@@ -387,13 +440,12 @@ public partial class MazeCityGenerator
                     // Keep the perimeter and each reveal watertight. Easing the
                     // relief also avoids sharp bends at closely spaced grid lines.
                     float gap = Mathf.Min(Mathf.Min(us[i] - ua, ub - us[i]), hs.y - Mathf.Abs(ys[j]));
-                    float nearest = 1f, runoff = 0f;
+                    float runoff = 0f;
                     foreach (WallOpening hole in holes)
                     {
                         float du = Mathf.Max(hole.u0 - us[i], us[i] - hole.u1);
                         float dy = Mathf.Max(hole.y0 - ys[j], ys[j] - hole.y1);
                         float edge = Mathf.Max(du, dy);
-                        nearest = Mathf.Min(nearest, edge);
                         gap = Mathf.Min(gap, edge);
                         float below = hole.y0 - ys[j];
                         if (below >= 0f && below < 1.65f && !hole.floor)
@@ -407,7 +459,7 @@ public partial class MazeCityGenerator
                     verts.Add(p + n * (fade * Mathf.Clamp(relief, -0.009f, 0.006f)));
                     normals.Add(n);
                     uvs.Add(wrap.Face(us[i], pw.y, n));
-                    Wear(Mathf.Clamp01(1f - nearest * 2.8f), runoff);
+                    if (chart != null) Wear(chart.Wear(pw, 0f, runoff));
                 }
 
             // Central differences on the displaced grid, accounting for irregular
@@ -432,13 +484,17 @@ public partial class MazeCityGenerator
                     Quad(a, a + row, a + row + 1, a + 1, n);
                 }
 
-            // the reveals: the four sides of every hole going into the wall, and a back panel behind the window
+            // Line the openings and close them with a panel behind the model.
             foreach (WallOpening h in holes)
             {
                 float d = h.depth, back = h.depth + 0.012f;
                 // The bevel and the entire return are one surface, with no overlapping liner.
                 quadTris = returns;
-                float lip = Mathf.Min(0.008f, d * 0.18f);
+                // The curved soffit meets both jambs at the spring. A bevel
+                // across the rectangular cut would poke through at the crown.
+                float rise = Mathf.Max(0f, h.archRise);
+                float spring = h.y1 - rise;
+                float lip = rise > 0f ? 0f : Mathf.Min(0.008f, d * 0.18f);
                 float bottom = h.floor ? 0f : lip;
                 void Return(bool vertical, bool low)
                 {
@@ -454,10 +510,10 @@ public partial class MazeCityGenerator
                         {
                             float inset = Mathf.Min(depth, lip);
                             float u = vertical ? edge + sign * inset : (far ? h.u1 - inset : h.u0 + inset);
-                            float y = vertical ? (far ? h.y1 - inset : h.y0 + Mathf.Min(bottom, inset)) : edge + sign * inset;
+                            float y = vertical ? (far ? spring - inset : h.y0 + Mathf.Min(bottom, inset)) : edge + sign * inset;
                             verts.Add(P(u, y, depth));
                             normals.Add(facing);
-                            Wear(1f + depth / back, 0f);
+                            Wear(new Vector4(1f + depth / back, 0f, 0f, -1f));
                             float unfolded = depth + 0.41421356f * inset;
                             uvs.Add(lined ? new Vector2(vertical ? edge + sign * unfolded : u,
                                 center.y + (vertical ? y : edge + sign * unfolded)) : wrap.Face(vertical ? edge + sign * unfolded : u,
@@ -469,12 +525,59 @@ public partial class MazeCityGenerator
                         Vertex(false, to);
                         Quad(first, first + 1, first + 2, first + 3, facing);
                     }
-                    Band(0f, lip, true);
+                    if (lip > 0f) Band(0f, lip, true);
                     Band(lip, back, false);
                 }
                 Return(true, true);
                 Return(true, false);
-                Return(false, false);
+                if (rise <= 0f) Return(false, false);
+                else
+                {
+                    // The shell owns the entire recess, including the masonry
+                    // above the curve. It stays closed when detail is culled.
+                    int steps = h.fanlight > 0f ? PortalArchSteps : WindowArchSteps;
+                    Vector2[] arch = FArchPoints(h.u0, h.u1, spring, rise, steps, out var cen);
+                    float length = 0f;
+                    int first = verts.Count;
+                    for (int i = 0; i <= steps; i++)
+                    {
+                        Vector2 p = arch[i], radial = (p - cen).normalized;
+                        Vector3 inward = -t * radial.x - Vector3.up * radial.y;
+                        if (i > 0) length += Vector2.Distance(p, arch[i - 1]);
+                        for (int j = 0; j < 2; j++)
+                        {
+                            float depth = j * back;
+                            verts.Add(P(p.x, p.y, depth));
+                            normals.Add(inward);
+                            uvs.Add(new Vector2(length, -depth) / (lined ? 1f : metresPerRepeat));
+                            Wear(new Vector4(1f + j, 0f, 0f, -1f));
+                        }
+                        int k = first + i * 2;
+                        if (i > 0) Quad(k - 2, k, k + 1, k - 1, inward);
+                    }
+                    // Share the edge positions with the soffit, with flat
+                    // wall normals, continuous brick UVs and contact shading.
+                    int WallPoint(float u, float y)
+                    {
+                        Vector3 p = P(u, y, 0f);
+                        verts.Add(p);
+                        normals.Add(n);
+                        uvs.Add(wrap.Face(u, center.y + y, n));
+                        if (chart != null) Wear(chart.Wear(center + p));
+                        return verts.Count - 1;
+                    }
+                    int left = WallPoint(h.u0, h.y1), right = WallPoint(h.u1, h.y1);
+                    int prev = WallPoint(arch[0].x, arch[0].y);
+                    bool flip = Vector3.Dot(Vector3.Cross(t, Vector3.up), n) < 0f;
+                    for (int i = 1; i <= steps; i++)
+                    {
+                        int next = WallPoint(arch[i].x, arch[i].y);
+                        tris.Add(i <= steps / 2 ? left : right);
+                        tris.Add(flip ? next : prev);
+                        tris.Add(flip ? prev : next);
+                        prev = next;
+                    }
+                }
                 if (!h.floor) Return(false, true);
                 quadTris = h.floor ? trisDark : trisGlass;
                 // The distant door is part of the existing wall mesh. Keep
@@ -524,10 +627,10 @@ public partial class MazeCityGenerator
             }
         }
 
-        // One rounded corner: centre cc (local, at the bottom), from angle a0 to a1 (radians, around the y axis)
-        void Corner(Vector3 cc, float a0, float a1)
+        // Quarter circle about the local vertical axis through cc.
+        void Corner(int side, Vector3 cc)
         {
-            if (r <= 0f) return;
+            float a0 = side * (0.5f * Mathf.PI), a1 = (side + 1) * (0.5f * Mathf.PI);
             int start = verts.Count;
             int cols = WallCornerSegments + 1;
             for (int j = 0; j <= ny; j++)
@@ -541,7 +644,7 @@ public partial class MazeCityGenerator
                     p.y = y;
                     verts.Add(p);
                     normals.Add(d);
-                    uvs.Add(wrap.Corner(a0, ang, center.y + y));
+                    uvs.Add(wrap.Corner(side, ang, center.y + y));
                 }
             }
             for (int j = 0; j < ny; j++)
@@ -554,31 +657,31 @@ public partial class MazeCityGenerator
         }
 
         float ix = hs.x - r, iz = hs.z - r;   // the corner centres
-        float yb = -hs.y;
-        // the four walls (key: which wall, so the bumps of neighbouring walls differ)
-        Wall(true, hs.z, Vector3.forward, -ix, ix, 0.37f * (center.z + hs.z));
-        Wall(true, -hs.z, Vector3.back, -ix, ix, 0.37f * (center.z - hs.z) + 3.1f);
-        Wall(false, hs.x, Vector3.right, -iz, iz, 0.37f * (center.x + hs.x) + 7.7f);
-        Wall(false, -hs.x, Vector3.left, -iz, iz, 0.37f * (center.x - hs.x) + 11.3f);
-        // the four corners
-        Corner(new Vector3(ix, yb, iz), 0f, 0.5f * Mathf.PI);
-        Corner(new Vector3(-ix, yb, iz), 0.5f * Mathf.PI, Mathf.PI);
-        Corner(new Vector3(-ix, yb, -iz), Mathf.PI, 1.5f * Mathf.PI);
-        Corner(new Vector3(ix, yb, -iz), 1.5f * Mathf.PI, 2f * Mathf.PI);
+        // Extend just the two faces at each shared corner. Their normals
+        // stay flat all the way across the join between adjacent houses.
+        float X(int c) => wrap.Round(c) ? ix : hs.x;
+        float Z(int c) => wrap.Round(c) ? iz : hs.z;
+        Wall(true, hs.z, Vector3.forward, -X(1), X(0), 0.37f * (center.z + hs.z));
+        Wall(true, -hs.z, Vector3.back, -X(2), X(3), 0.37f * (center.z - hs.z) + 3.1f);
+        Wall(false, hs.x, Vector3.right, -Z(3), Z(0), 0.37f * (center.x + hs.x) + 7.7f);
+        Wall(false, -hs.x, Vector3.left, -Z(2), Z(1), 0.37f * (center.x - hs.x) + 11.3f);
 
-        // top and bottom: the outline with its rounded corners, fanned from the middle
+        // Use the same perimeter for the sides and both caps.
         var ring = new List<Vector3>(4 * (WallCornerSegments + 1));
-        Vector3[] centres = { new Vector3(ix, 0f, iz), new Vector3(-ix, 0f, iz), new Vector3(-ix, 0f, -iz), new Vector3(ix, 0f, -iz) };
         for (int c = 0; c < 4; c++)
         {
-            int segs = r > 0f ? WallCornerSegments : 0;
-            for (int i = 0; i <= segs; i++)
+            float sx = c == 0 || c == 3 ? 1f : -1f, sz = c < 2 ? 1f : -1f;
+            if (!wrap.Round(c))
             {
-                float ang = 0.5f * Mathf.PI * (c + (segs > 0 ? i / (float)segs : 0.5f));
-                Vector3 d = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
-                Vector3 p = centres[c] + (r > 0f ? d * r : Vector3.zero);
-                if (r <= 0f) p = new Vector3(Mathf.Sign(d.x) * hs.x, 0f, Mathf.Sign(d.z) * hs.z);
-                ring.Add(p);
+                ring.Add(new Vector3(sx * hs.x, 0f, sz * hs.z));
+                continue;
+            }
+            Vector3 cc = new Vector3(sx * ix, 0f, sz * iz);
+            Corner(c, cc);
+            for (int i = 0; i <= WallCornerSegments; i++)
+            {
+                float ang = 0.5f * Mathf.PI * (c + i / (float)WallCornerSegments);
+                ring.Add(cc + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r);
             }
         }
         for (int side = 0; side < 2; side++)
@@ -605,7 +708,7 @@ public partial class MazeCityGenerator
         }
 
         if (verts.Count == 0) return null;
-        while (wear.Count < verts.Count) wear.Add(Vector2.zero);
+        while (wear.Count < verts.Count) wear.Add(Vector4.zero);
         var mesh = new Mesh { name = name };
         if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
         mesh.SetVertices(verts);

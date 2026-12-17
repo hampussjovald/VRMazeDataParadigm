@@ -69,7 +69,7 @@ public partial class MazeCityGenerator
     public bool desktopSmaa = true;
 
     static readonly Quaternion CitySun = Quaternion.Euler(43f, -34f, 0f);
-    Texture2D streetSky;
+    Texture2D streetSky, streetBounce, streetDirection;
     readonly Dictionary<Material, Material> streetMaterials = new Dictionary<Material, Material>();
     readonly Dictionary<Texture, (FilterMode filter, int aniso)> cityFiltering = new Dictionary<Texture, (FilterMode, int)>();
 
@@ -84,49 +84,116 @@ public partial class MazeCityGenerator
         cityFiltering.Clear();
         foreach (var copy in streetMaterials.Values) Destroy(copy);
         streetMaterials.Clear();
+        if (streetRelief != null)
+        {
+            if (Shader.GetGlobalTexture("_CityRelief") == streetRelief) Shader.SetGlobalTexture("_CityRelief", null);
+            Destroy(streetRelief);
+            streetRelief = null;
+        }
         if (streetSky != null)
         {
             if (Shader.GetGlobalTexture("_CitySky") == streetSky) Shader.SetGlobalTexture("_CitySky", null);
+            if (Shader.GetGlobalTexture("_CityBounce") == streetBounce) Shader.SetGlobalTexture("_CityBounce", null);
+            if (Shader.GetGlobalTexture("_CityDirection") == streetDirection) Shader.SetGlobalTexture("_CityDirection", null);
+            Destroy(streetDirection);
+            streetDirection = null;
+            Destroy(streetBounce);
+            streetBounce = null;
             Destroy(streetSky);
             streetSky = null;
         }
     }
 
-    // One static map per city. Use fixed rays, no screen-space sampling,
-    // dithering, history or per-frame raycasts. Units here are generator metres.
+    // Trace the generated skyline once in metres. The three levels represent
+    // eye height, middle floors and upper floors. Both eyes see the same field.
     void BakeStreetSky()
     {
         float x0 = xs[0] - 3f, z0 = zs[0] - 3f;
         float spanX = xs[gw] - x0 + 3f, spanZ = zs[gd] - z0 + 3f;
-        int w = Mathf.Clamp(Mathf.CeilToInt(spanX * 1.8f), 32, 512);
-        int h = Mathf.Clamp(Mathf.CeilToInt(spanZ * 1.8f), 32, 512);
+        int w = Mathf.Clamp(Mathf.CeilToInt(spanX * 2.5f), 32, 512);
+        int h = Mathf.Clamp(Mathf.CeilToInt(spanZ * 2.5f), 32, 512);
         float sx = w / spanX, sz = h / spanZ;
         var heights = new float[w * h];
-        foreach (var shell in wallShells.Values)
+        var contact = new float[w * h];
+        foreach (var entry in wallShells)
         {
+            var shell = entry.Value;
+            roofInfos.TryGetValue(entry.Key, out RoofInfo roof);
             Vector3 lo = shell.center - shell.size * 0.5f, hi = lo + shell.size;
-            int left = Mathf.Max(0, Mathf.RoundToInt((lo.x - x0) * sx));
-            int right = Mathf.Min(w, Mathf.RoundToInt((hi.x - x0) * sx));
-            int bottom = Mathf.Max(0, Mathf.RoundToInt((lo.z - z0) * sz));
-            int top = Mathf.Min(h, Mathf.RoundToInt((hi.z - z0) * sz));
+            int left = Mathf.Max(0, Mathf.FloorToInt((lo.x - x0 - 1f) * sx));
+            int right = Mathf.Min(w, Mathf.CeilToInt((hi.x - x0 + 1f) * sx));
+            int bottom = Mathf.Max(0, Mathf.FloorToInt((lo.z - z0 - 1f) * sz));
+            int top = Mathf.Min(h, Mathf.CeilToInt((hi.z - z0 + 1f) * sz));
             for (int z = bottom; z < top; z++)
                 for (int x = left; x < right; x++)
-                    heights[z * w + x] = Mathf.Max(heights[z * w + x], hi.y);
+                {
+                    int k = z * w + x;
+                    Vector3 p = new Vector3(x0 + (x + 0.5f) / sx, 0f, z0 + (z + 0.5f) / sz);
+                    float dx = Mathf.Max(0f, Mathf.Max(lo.x - p.x, p.x - hi.x));
+                    float dz = Mathf.Max(0f, Mathf.Max(lo.z - p.z, p.z - hi.z));
+                    float falloff = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dz * dz));
+                    contact[k] = Mathf.Max(contact[k], falloff * falloff);
+                    if (dx == 0f && dz == 0f)
+                        heights[k] = Mathf.Max(heights[k], roof == null ? hi.y : RoofHeightAt(roof, p));
+                }
         }
 
-        const int directions = 16;
-        float[] distances = { 0.65f, 1.25f, 2f, 3f, 4.5f, 6f, 8f, 11f, 15f, 20f, 27f, 36f };
+        var sky = new Color[w * h];
+        var bounce = new Color[w * h];
+        var direction = new Color[w * h];
+        TraceStreetLight(w, h, sx, sz, heights, transform.InverseTransformDirection(CitySun * Vector3.back), sky, bounce, direction);
+        for (int k = 0; k < sky.Length; k++) sky[k].a = contact[k];
+
+        Texture2D Upload(string key, Color[] data)
+        {
+            var map = new Texture2D(w, h, TextureFormat.RGBA32, false, true) {
+                name = key, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            map.SetPixels(data);
+            map.Apply(false, true);
+            Shader.SetGlobalTexture(key, map);
+            return map;
+        }
+        streetSky = Upload("_CitySky", sky);
+        streetBounce = Upload("_CityBounce", bounce);
+        streetDirection = Upload("_CityDirection", direction);
+        Shader.SetGlobalVector("_CityBounds", new Vector4(x0, z0, 1f / spanX, 1f / spanZ));
+        Shader.SetGlobalMatrix("_CityWorldToLocal", transform.worldToLocalMatrix);
+    }
+
+    static void TraceStreetLight(int w, int h, float sx, float sz, float[] heights, Vector3 sun, Color[] sky, Color[] bounce, Color[] direction)
+    {
+        // Lowest sunlit height in each street column. A tall obstruction
+        // can shade the bottom of the opposite facade while its crown is lit.
+        var shade = new float[heights.Length];
+        float step = 1f / Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(sun.x * sx), Mathf.Abs(sun.z * sz)));
+        for (int z = 0; z < h; z++)
+            for (int x = 0; x < w; x++)
+            {
+                int k = z * w + x;
+                if (heights[k] > 0f) continue;
+                float horizon = -1f;
+                for (float d = step; d * sun.y < 38f && d < 60f; d += step)
+                {
+                    int px = x + Mathf.RoundToInt(d * sx * sun.x);
+                    int pz = z + Mathf.RoundToInt(d * sz * sun.z);
+                    if ((uint)px >= (uint)w || (uint)pz >= (uint)h) break;
+                    horizon = Mathf.Max(horizon, heights[pz * w + px] - d * sun.y);
+                }
+                shade[k] = horizon;
+            }
+
+        const int directions = 24;
+        float[] distances = { 0.45f, 0.9f, 1.4f, 2f, 2.7f, 3.5f, 4.4f, 5.5f, 6.8f, 8.3f, 10f, 12f, 15f, 19f, 24f, 30f, 38f };
         int steps = distances.Length;
         var dx = new int[directions * steps];
         var dz = new int[dx.Length];
-        var sunWeight = new float[directions];
-        Vector3 sun = transform.InverseTransformDirection(CitySun * Vector3.back);
+        var axes = new Vector2[directions];
         for (int i = 0; i < directions; i++)
         {
-            float angle = i * (2f * Mathf.PI / directions);
+            float angle = (i + 0.5f) * (2f * Mathf.PI / directions);
             float a = Mathf.Cos(angle), b = Mathf.Sin(angle);
-            // A facade opposite the sun can return warm light into shade.
-            sunWeight[i] = Mathf.Max(0f, -a * sun.x - b * sun.z);
+            axes[i] = new Vector2(a, b);
             for (int j = 0; j < steps; j++)
             {
                 dx[i * steps + j] = Mathf.RoundToInt(a * distances[j] * sx);
@@ -134,55 +201,114 @@ public partial class MazeCityGenerator
             }
         }
 
-        var field = new Color[w * h];
+        // Sine of elevation. Its difference across the sunlit part of a
+        // wall gives the solid angle that can return warm diffuse light.
+        float Elevation(float y, float d) => y / Mathf.Sqrt(d * d + y * y);
+        float SkyFraction(float slope) => 1f / (1f + slope * slope);
         for (int z = 0; z < h; z++)
             for (int x = 0; x < w; x++)
             {
-                float low = 0f, high = 0f, bounce = 0f, proximity = 0f;
+                int k = z * w + x;
+                if (heights[k] > 0f) continue;
+                float a = 0f, b = 0f, c = 0f, low = 0f, mid = 0f, high = 0f;
+                Vector2 lowerLight = Vector2.zero, upperLight = Vector2.zero;
                 for (int i = 0; i < directions; i++)
                 {
-                    float slope = 0f, upper = 0f;
+                    float first = 0f, second = 0f, third = 0f;
+                    bool seenWall = false;
+                    float reflected = 0f, reflectedMid = 0f;
                     for (int j = 0; j < steps; j++)
                     {
-                        int k = i * steps + j;
-                        int px = x + dx[k], pz = z + dz[k];
+                        int ray = i * steps + j;
+                        int px = x + dx[ray], pz = z + dz[ray];
                         if ((uint)px >= (uint)w || (uint)pz >= (uint)h) break;
-                        float roof = heights[pz * w + px];
+                        int hit = pz * w + px;
+                        float roof = heights[hit];
                         if (roof <= 0f) continue;
                         float d = distances[j];
-                        slope = Mathf.Max(slope, (roof - 1.4f) / d);
-                        upper = Mathf.Max(upper, (roof - 10f) / d);
-                        if (j < 3) proximity = Mathf.Max(proximity, 1f - d * 0.4f);
-                        if (upper > 4f) break;
+                        if (!seenWall)
+                        {
+                            seenWall = true;
+                            // Resolve the actual face of the first hit. A diagonal ray
+                            // cannot turn the unlit side of a building towards the sun.
+                            int from = j == 0 ? k : (z + dz[ray - 1]) * w + x + dx[ray - 1];
+                            int wall = hit;
+                            // Bisect the last (possibly long) ray step down to the
+                            // two adjacent cells straddling a wall. Stay on the grid.
+                            while (Mathf.Abs(wall % w - from % w) > 1 || Mathf.Abs(wall / w - from / w) > 1)
+                            {
+                                int half = ((wall / w + from / w) / 2) * w + (wall % w + from % w) / 2;
+                                if (heights[half] > 0f) wall = half;
+                                else from = half;
+                            }
+                            int ix = wall % w - from % w, iz = wall / w - from / w;
+                            bool faceX = ix != 0 && (iz == 0 || Mathf.Abs(axes[i].x) > Mathf.Abs(axes[i].y));
+                            if (ix != 0 && iz != 0 && heights[wall - (faceX ? ix : iz * w)] > 0f)
+                                faceX = !faceX;
+                            int front = wall - (faceX ? ix : iz * w);
+                            float incidence = faceX ? -ix * sun.x : -iz * sun.z;
+                            float sill = Mathf.Max(0f, shade[front]);
+                            float top = heights[wall];
+                            if (heights[front] <= 0f && incidence > 0f && sill < top)
+                            {
+                                float gain = incidence / (1f + 0.045f * d);
+                                reflected = gain * (Elevation(top - 1f, d) - Elevation(sill - 1f, d));
+                                reflectedMid = gain * (Elevation(top - 7f, d) - Elevation(sill - 7f, d));
+                                low += reflected;
+                                mid += reflectedMid;
+                                high += gain * (Elevation(top - 14f, d) - Elevation(sill - 14f, d));
+                            }
+                        }
+                        first = Mathf.Max(first, (roof - 1f) / d);
+                        second = Mathf.Max(second, (roof - 7f) / d);
+                        third = Mathf.Max(third, (roof - 14f) / d);
+                        if (third > 4f) break;
                     }
-                    // Cosine-weighted sky fraction above the highest obstruction.
-                    low += 1f / (1f + slope * slope);
-                    high += 1f / (1f + upper * upper);
-                    bounce += sunWeight[i] * Mathf.Clamp01(slope) / (1f + 0.12f * slope);
+                    float streetSky = SkyFraction(first), middleSky = SkyFraction(second);
+                    a += streetSky;
+                    b += middleSky;
+                    c += SkyFraction(third);
+                    // First angular moment of incident light. A jamb facing a
+                    // junction gets more side light than the one facing a pier.
+                    lowerLight += axes[i] * (streetSky + 1.35f * reflected);
+                    upperLight += axes[i] * (middleSky + 1.35f * reflectedMid);
                 }
-                field[z * w + x] = new Color(low / directions, high / directions, 5f * bounce / directions, proximity);
+                sky[k] = new Color(a / directions, b / directions, c / directions, 1f);
+                direction[k] = new Color(lowerLight.x, lowerLight.y, upperLight.x, upperLight.y) / directions;
+                const float scale = 2.45f / directions;
+                bounce[k] = new Color(low * scale, mid * scale, high * scale, shade[k] < 0.1f ? 1f : 0f);
             }
 
-        // Two small separable tent filters soften the raster edges without
-        // blurring projected sun shadows. Keep contact shading narrow.
-        var temp = new Color[field.Length];
-        for (int pass = 0; pass < 2; pass++)
+        // Blur only indirect light. Normalise by coverage so that sampling
+        // just inside a reveal doesn't pull black texels from inside the house.
+        var tmp = new Color[sky.Length];
+        void Soften(Color[] field)
         {
-            for (int k = 0; k < field.Length; k++)
-                temp[k] = k % w == 0 || k % w == w - 1 ? field[k] :
-                    (field[k - 1] + field[k] * 2f + field[k + 1]) * 0.25f;
-            for (int k = 0; k < field.Length; k++)
-                field[k] = k < w || k >= field.Length - w ? temp[k] :
-                    (temp[k - w] + temp[k] * 2f + temp[k + w]) * 0.25f;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                for (int k = 0; k < field.Length; k++)
+                    tmp[k] = k % w == 0 || k % w == w - 1 ? field[k] :
+                        (field[k - 1] + field[k] * 2f + field[k + 1]) * 0.25f;
+                for (int k = 0; k < field.Length; k++)
+                    field[k] = k < w || k >= field.Length - w ? tmp[k] :
+                        (tmp[k - w] + tmp[k] * 2f + tmp[k + w]) * 0.25f;
+            }
         }
-        streetSky = new Texture2D(w, h, TextureFormat.RGBA32, false, true) {
-            name = "Street sky visibility", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
-        };
-        streetSky.SetPixels(field);
-        streetSky.Apply(false, true);
-        Shader.SetGlobalTexture("_CitySky", streetSky);
-        Shader.SetGlobalVector("_CityBounds", new Vector4(x0, z0, 1f / spanX, 1f / spanZ));
-        Shader.SetGlobalMatrix("_CityWorldToLocal", transform.worldToLocalMatrix);
+        Soften(sky);
+        Soften(bounce);
+        Soften(direction);
+        for (int k = 0; k < sky.Length; k++)
+        {
+            float weight = sky[k].a;
+            if (weight > 0f)
+            {
+                sky[k] /= weight;
+                bounce[k] /= weight;
+                direction[k] /= weight;
+            }
+            else sky[k] = Color.white; // exposed rooftop beyond the facade border
+            direction[k] += new Color(0.5f, 0.5f, 0.5f, 0.5f);
+        }
     }
 
     void PrepareStreetLighting(Transform buildings, GameObject road)
@@ -190,8 +316,14 @@ public partial class MazeCityGenerator
         ReleaseStreetLighting();
         if (!lookEnabled || !realisticScale || wallShells.Count == 0) return;
         Shader shader = streetLighting && lookDaylight ? Resources.Load<Shader>("StreetDaylight") : null;
-        if (shader != null && shader.isSupported) BakeStreetSky();
+        if (shader != null && shader.isSupported)
+        {
+            BakeStreetSky();
+            BakeWallContacts();
+        }
         else if (streetLighting && lookDaylight) Debug.LogWarning("[MazeCity] Street daylight unavailable, using URP Lit.");
+
+        reliefPixels = null;
 
         void Assign(Renderer renderer)
         {

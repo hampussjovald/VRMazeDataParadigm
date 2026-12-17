@@ -30,6 +30,7 @@ public partial class MazeCityGenerator
         public List<DecorSeg> segs;
         public readonly List<DecorSeg> streetGutters = new List<DecorSeg>();
         public readonly List<(DecorSeg wall, bool right)> quoins = new List<(DecorSeg wall, bool right)>();   // made in FacadeEnd, both sides of a corner together
+        public readonly List<(DecorSeg wall, float lo, float hi, float top)> footings = new List<(DecorSeg, float, float, float)>();
         public FSegPlan[] plans;
         public Lot lot;
     }
@@ -139,9 +140,10 @@ public partial class MazeCityGenerator
         fc.awning = fc.r.Next(Mathf.Max(1, fAwning.Length));
         fc.m = new FMesh();
         fc.mr = new FMesh();
+        fc.m.charts = shell?.charts;
         float width = a.xb - a.xa, depth = a.zb - a.za;
         fc.m.centre = fc.mr.centre = new Vector3((a.xb + a.xa) * 0.5f, 0f, (a.zb + a.za) * 0.5f);
-        fc.m.wrap = fc.mr.wrap = new WallWrap(width, depth, ShellRadius(width, depth),
+        fc.m.wrap = fc.mr.wrap = shell?.wrap ?? new WallWrap(width, depth, ShellRadius(width, depth),
             buildingTextureMetres > 0f ? buildingTextureMetres : 2.2f, fc.wallMat, fc.m.centre);
         fc.m.style = fc.mr.style = fc.style;
         RoofInfo ri;
@@ -154,8 +156,12 @@ public partial class MazeCityGenerator
     // The highest point over an opening is at an end or at the ridge.
     float RoofLimit(RoofInfo roof, DecorSeg wall, float u, float depth)
     {
+        return RoofHeightAt(roof, DecorPoint(wall, u, 0) + wall.normal * depth);
+    }
+
+    float RoofHeightAt(RoofInfo roof, Vector3 p)
+    {
         if (roof.kind == RoofKind.Flat) return roof.yb + Mathf.Max(0.02f, parapetHeight) + 0.075f;
-        Vector3 p = DecorPoint(wall, u, 0) + wall.normal * depth;
         float t = roof.alongX ? p.z - roof.cz : p.x - roof.cx;
         if (roof.kind == RoofKind.Mono)
             return roof.yb + Mathf.Abs(roof.monoRise) * Mathf.Clamp01(0.5f + 0.5f * Mathf.Sign(roof.monoRise) * t / roof.hw);
@@ -184,6 +190,7 @@ public partial class MazeCityGenerator
         {
             DecorSeg s = span.wall;
             int adjacent = span.neighbour;
+            if (adjacent == -3) continue;   // a wall facing out of the city: no windows, boards or gutters (never seen, only drawn)
             float floor = fc.y0;
             RoofInfo roof = null;
             if (adjacent >= 0)
@@ -553,9 +560,10 @@ public partial class MazeCityGenerator
     // The bay window of one bay: body, railing on top, and its windows (on the front and on the two slanted sides)
     void FacadeErker(FacadeCtx fc, FSegPlan sp, DecorSeg s, float u, DecorCtx c, DecorPiece main, Transform group)
     {
-        float fw = Mathf.Min(1.8f, sp.bw - 0.5f);
+        // Reserve both splays and the corner trim at the end of a run.
+        float fw = Mathf.Min(1.8f, sp.bw - 1.10f);
         float dep = 0.5f;
-        float yBot = fc.y0 + groundFloorHeight + 0.15f;
+        float yBot = fc.y0 + groundFloorHeight + 0.36f;
         float yTop = fc.y0 + groundFloorHeight + sp.erkerFloors * floorHeight - 0.06f;
         Vector2[] outline = FErkerBody(fc, s, u, fw, dep, yBot, yTop);
         FErkerRailing(fc, s, outline, yTop);
@@ -567,47 +575,46 @@ public partial class MazeCityGenerator
         {
             front = FPickWindow(c, fc.r, 1.0f, 1.5f, 0.9f);
             float kf = FitScale(front, decorWindowHeight, fw - 0.3f, floorHeight - 0.7f, false);
-            if (kf > 0f) front = ScaledPiece(front, kf);
+            front = kf > 0f ? ScaledPiece(front, kf) : null;
         }
         DecorPiece side = FPickWindow(c, fc.r, 1.0f, 1.5f, 0.58f);
         float ks = FitScale(side, decorWindowHeight, 0.58f, floorHeight - 0.7f, false);
-        if (ks > 0f) side = ScaledPiece(side, ks);
+        side = ks > 0f ? ScaledPiece(side, ks) : null;
         Vector3 uu = FU(s);
         Vector3 nLeft = (s.normal - uu).normalized, nRight = (s.normal + uu).normalized;
         for (int f = 1; f <= sp.erkerFloors; f++)
         {
             float floorBase = fc.y0 + groundFloorHeight + (f - 1) * floorHeight;
-            if (front != null)
+            float height = Mathf.Min(front?.height ?? decorWindowHeight, floorHeight - 0.94f);
+            float sill = Mathf.Clamp(floorHeight - 0.45f - height, 0.49f, 0.9f);
+            float yc = floorBase + sill + height * 0.5f;
+            void Light(DecorPiece model, float along, float depth, Vector3 normal, float clear, bool angled)
             {
-                float sill = Mathf.Clamp(floorHeight - 0.45f - front.height, 0.25f, 0.9f);
-                float yc = floorBase + sill + front.height * 0.5f;
-                if (2f * front.width + 0.12f <= fw - 0.1f)
-                {
-                    float off = front.width * 0.5f + 0.06f;
-                    Vector3 pl = DecorPoint(s, u - off, yc) + s.normal * dep, pr = DecorPoint(s, u + off, yc) + s.normal * dep;
-                    PlaceDecor(front, group, pl, s.normal, false);
-                    PlaceDecor(front, group, pr, s.normal, false);
-                    FStandIn(fc, s, DecorFrameBounds(front, pl, s.normal, false), dep);   // glass for far away (the models are switched off there)
-                    FStandIn(fc, s, DecorFrameBounds(front, pr, s.normal, false), dep);
-                    c.nWin += 2;
-                }
+                Vector3 p = FP(s, along, yc, depth);
+                if (model == null)
+                    FBayCasing(fc.m, p, normal, clear, height, true);
                 else
                 {
-                    Vector3 pm = DecorPoint(s, u, yc) + s.normal * dep;
-                    PlaceDecor(front, group, pm, s.normal, false);
-                    FStandIn(fc, s, DecorFrameBounds(front, pm, s.normal, false), dep);
-                    c.nWin++;
+                    if (model.height > height + 0.005f) model = ScaledPiece(model, height / model.height);
+                    PlaceDecor(model, group, p, normal, false);
+                    Bounds frame = DecorFrameBounds(model, p, normal, false);
+                    float width = Vector3.Dot(frame.size, new Vector3(Mathf.Abs(normal.z), 0f, Mathf.Abs(normal.x)));
+                    Vector3 centre = frame.center - normal * Vector3.Dot(frame.center - p, normal);
+                    FBayCasing(fc.m, centre, normal, Mathf.Min(clear, width), frame.size.y, angled, backingOnly: angled);
+                    if (!angled) FStandIn(fc, s, frame, dep);
                 }
+                c.nWin++;
             }
-            if (side != null)
+            if (front != null && 2f * front.width + 0.12f <= fw - 0.15f)
             {
-                float sill = Mathf.Clamp(floorHeight - 0.45f - side.height, 0.25f, 0.9f);
-                float yc = floorBase + sill + side.height * 0.5f;
-                float mid = fw * 0.5f + dep * 0.5f;
-                PlaceDecor(side, group, DecorPoint(s, u - mid, yc) + s.normal * (dep * 0.5f), nLeft, false);
-                PlaceDecor(side, group, DecorPoint(s, u + mid, yc) + s.normal * (dep * 0.5f), nRight, false);
-                c.nWin += 2;
+                float off = front.width * 0.5f + 0.06f;
+                Light(front, u - off, dep, s.normal, front.width, false);
+                Light(front, u + off, dep, s.normal, front.width, false);
             }
+            else Light(front, u, dep, s.normal, fw - 0.22f, false);
+            float mid = fw * 0.5f + dep * 0.5f;
+            Light(side, u - mid, dep * 0.5f, nLeft, 0.56f, true);
+            Light(side, u + mid, dep * 0.5f, nRight, 0.56f, true);
         }
     }
 
@@ -624,7 +631,7 @@ public partial class MazeCityGenerator
         }
         var holes = new List<WallOpening>();
         WallOpeningsOn(fc.index, s, holes);
-        if (sp.baseOn) FBase(fc, s, fc.y0 + groundFloorHeight - 0.14f, sp.baseL ? FBaseDepth : 0f, sp.baseR ? FBaseDepth : 0f, holes);
+        if (sp.baseOn) FBase(fc, s, fc.y0 + groundFloorHeight - 0.14f, sp.baseL, sp.baseR, holes);
         if (sp.street && !fc.plain && wallRecesses && (sp.battens || fc.style == FStyle.Brick))
         {
             float jambWidth = sp.shopA >= 0 ? 0.10f : sp.battens ? 0.14f : 0.26f;
@@ -632,8 +639,19 @@ public partial class MazeCityGenerator
             if (fc.style == FStyle.Brick && fc.floors > 1)
             {
                 float line = fc.y0 + groundFloorHeight;
-                FBox(fc.m, FTrim, s, s.lo, s.hi, line - 0.115f, line + 0.04f, 0f, 0.082f);
-                FBox(fc.m, FTrim, s, s.lo, s.hi, line + 0.04f, line + 0.092f, 0f, 0.122f);
+                // The whole profile turns the corner, including the underside
+                // of the coping. Butt-ended boxes left a square notch here.
+                var band = new List<FPt> {
+                    new FPt(new Vector2(0f, line - 0.115f), false),
+                    new FPt(new Vector2(0.082f, line - 0.115f), false),
+                    new FPt(new Vector2(0.082f, line + 0.04f), false),
+                    new FPt(new Vector2(0.122f, line + 0.04f), false),
+                    new FPt(new Vector2(0.122f, line + 0.092f), false),
+                    new FPt(new Vector2(0f, line + 0.092f), false)
+                };
+                FExtrudeEx(fc.m, FTrim, s, band, s.lo, s.hi, !FCornerOpen(fc,s,false,true),
+                    !FCornerOpen(fc,s,true,true), false, false, mitre: true);
+                RecordOverhang(fc, s, s.lo, s.hi, line - 0.115f, 0.122f);
             }
         }
         if (sp.battens) FBattens(fc, s, fc.yTop - 0.1f, holes);
@@ -664,6 +682,7 @@ public partial class MazeCityGenerator
     // Dormers and the top storey, then the meshes go into the scene
     void FacadeEnd(FacadeCtx fc, DecorCtx c, Transform group)
     {
+        FFootingCorners(fc);
         FQuoinCorners(fc);
         if (!fc.noExtras && dormersEnabled && fc.roof != null) FacadeRoofDetails(fc, c, group);
         // the details are not in the group of the window and door models: they stay when the models far away are switched off
@@ -702,10 +721,10 @@ public partial class MazeCityGenerator
         mesh.SetVertices(m.v);
         mesh.SetNormals(m.n);
         mesh.SetUVs(0, m.uv);
-        if (m.skyOffsets != null)
+        if (m.wear != null)
         {
-            while (m.skyOffsets.Count < m.v.Count) m.skyOffsets.Add(Vector3.zero);
-            mesh.SetUVs(3, m.skyOffsets);
+            while (m.wear.Count < m.v.Count) m.wear.Add(Vector4.zero);
+            mesh.SetUVs(3, m.wear);
         }
         mesh.subMeshCount = used.Count;
         var mats = new Material[used.Count];
@@ -721,6 +740,11 @@ public partial class MazeCityGenerator
         var rend = go.AddComponent<MeshRenderer>();
         rend.sharedMaterials = mats;
         rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        // registered for the distance switch-off (LateUpdate in MazeCityDecor.cs)
+        Bounds mb = mesh.bounds;
+        var part = new DecorGroup { t = go.transform, centre = go.transform.TransformPoint(mb.center),
+            radius = Mathf.Sqrt(mb.extents.x * mb.extents.x + mb.extents.z * mb.extents.z) };
+        if (name.StartsWith("FacadeRoof_")) facadeRoofParts.Add(part); else facadeParts.Add(part);
         facadeCount++;
         facadeTris += triCount;
     }

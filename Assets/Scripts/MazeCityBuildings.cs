@@ -1296,9 +1296,12 @@ public partial class MazeCityGenerator
             float cx = (lot.xa + lot.xb) * 0.5f, cz = (lot.za + lot.zb) * 0.5f;
             var shellCenter = new Vector3(cx, y0 + h * 0.5f, cz);
             var shellSize = new Vector3(lot.xb - lot.xa, h, lot.zb - lot.za);
+            float radius = ShellRadius(shellSize.x, shellSize.z);
+            var wrap = new WallWrap(shellSize.x, shellSize.z, radius, buildingTextureMetres, mat,
+                shellCenter, radius > 0f ? JoinedCorners(lots, i) : 0);
             bool shell;
-            var go = CreateBuildingShell(id, parent, shellCenter, shellSize, mat, buildingTextureMetres, out shell);   // MazeCityWalls.cs
-            if (shell) KeepShell(i, go, shellCenter, shellSize, buildingTextureMetres);   // it gets its window and door holes later
+            var go = CreateBuildingShell(id, parent, shellCenter, shellSize, mat, buildingTextureMetres, wrap, out shell);   // MazeCityWalls.cs
+            if (shell) KeepShell(i, go, shellCenter, shellSize, buildingTextureMetres, wrap);   // it gets its window and door holes later
 
             var tile = lot.exit ? GoalTile : new Vector2Int(
                 Mathf.Clamp(AxisIndex(xs, cx), 0, gw - 1),
@@ -1309,6 +1312,7 @@ public partial class MazeCityGenerator
         }
         if (roofsEnabled) LogRoofs();
 
+        PlanWallCharts();
         BuildDecor(lots, y0);   // windows and doors (MazeCityDecor.cs)
         ApplyWallOpenings();    // the walls get the holes the windows and doors are set into (MazeCityWalls.cs)
         BuildCourtyardFloors(parent);

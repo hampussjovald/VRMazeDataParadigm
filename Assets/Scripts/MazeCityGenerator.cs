@@ -1065,26 +1065,33 @@ public partial class MazeCityGenerator : MonoBehaviour
             cursor += stoneLen;
             if (sb - sa < 0.05f) continue;
 
-            var off = new Vector2((float)srng.NextDouble(), (float)srng.NextDouble()); // every stone shows another part of the texture
-
-            // rings across the stone: both ends plus every path point in between
-            var ss = new List<float> { sa };
+            // Keep the scan continuous along a run. Recess each bed and
+            // ease its arrises by a few millimetres, leaving the paving flush.
+            float ease = Mathf.Min(0.13f * (sb - sa), 0.004f + 0.003f * (float)srng.NextDouble());
+            float wear = 0.001f + 0.002f * (float)srng.NextDouble();
+            var ss = new List<float> { sa, sa + ease };
             for (int i = 1; i < np - 1; i++) if (cum[i] > sa + 0.01f && cum[i] < sb - 0.01f) ss.Add(cum[i]);
+            ss.Add(sb - ease);
             ss.Add(sb);
 
             int baseIdx = verts.Count;
             var ringTan = new List<Vector3>();
             var ringPos = new List<Vector3>();
-            var ringAcr = new List<Vector3>();
             foreach (float s in ss)
             {
                 Sample(s, out Vector3 p, out Vector3 a);
-                ringPos.Add(p); ringAcr.Add(a);
+                ringPos.Add(p);
+                float end = s == sa ? -1f : s == sb ? 1f : 0f;
+                Vector3 tangent = (pts[np - 1] - pts[0]).normalized;
+                tangent = (tangent - a * Vector3.Dot(a, tangent)).normalized;
                 for (int j = 0; j < m; j++)
                 {
-                    verts.Add(p + a * pw[j] + Vector3.up * py[j]);
-                    norms.Add((a * pnx[j] + Vector3.up * pny[j]).normalized);
-                    uvs.Add(new Vector2(s / metres + off.x, pv[j] / metres + off.y));
+                    float crown = j < mA ? 1f - pw[j] / k : 0f;
+                    Vector3 n = a * pnx[j] + Vector3.up * pny[j];
+                    float inset = Mathf.Abs(end) * ease * 0.72f * crown;
+                    verts.Add(p + a * pw[j] + Vector3.up * (py[j] - wear * crown * pny[j]) - n * inset);
+                    norms.Add((n + tangent * (end * 0.59f * crown)).normalized);
+                    uvs.Add(new Vector2(s / metres, pv[j] / metres));
                 }
             }
             for (int i = 0; i < ss.Count; i++)
@@ -1117,14 +1124,14 @@ public partial class MazeCityGenerator : MonoBehaviour
                 for (int j = 0; j < outline; j++)
                 {
                     int pj = j < mA ? j : m - 1;
-                    Vector3 p = ringPos[ri] + ringAcr[ri] * pw[pj] + Vector3.up * py[pj];
+                    Vector3 p = verts[baseIdx + ri * m + pj];
                     verts.Add(p);
                     norms.Add(capN);
-                    uvs.Add(new Vector2(pw[pj] / metres + off.x, py[pj] / metres + off.y));
+                    uvs.Add(new Vector2((ss[ri] + pw[pj]) / metres, (py[pj] - yb) / metres));
                     centre += p;
                 }
                 centre /= outline;
-                verts.Add(centre); norms.Add(capN); uvs.Add(new Vector2(0.5f * k / metres + off.x, 0.5f * (yt + yb) / metres + off.y));
+                verts.Add(centre); norms.Add(capN); uvs.Add(new Vector2((ss[ri] + 0.5f * k) / metres, 0.5f * (yt - yb) / metres));
                 int ci = verts.Count - 1;
                 for (int j = 0; j < outline; j++) Tri(ci, cs + j, cs + (j + 1) % outline, capN);
             }

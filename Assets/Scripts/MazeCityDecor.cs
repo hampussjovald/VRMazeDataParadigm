@@ -736,7 +736,9 @@ public partial class MazeCityGenerator
     [Tooltip("Share of the window places that are left blank. 0 = none: a Stockholm facade is a regular grid of windows (blank spots looked like missing windows).")]
     [Range(0f, 0.3f)] public float blankBayChance = 0f;
     [Tooltip("The window and door models of buildings further away from the player than this (metres) are switched off: they are the heavy part of the city (3,000 to 46,000 triangles each, and their shadows). The facade details stay, and the holes in the walls show navy glass and panelled doors in their place, so far houses keep their windows. Lower = faster. 0 = never switched off (slow).")]
-    public float decorCullDistance = 35f;
+    public float decorCullDistance = 25f;
+    [Tooltip("The facade details (sills, surrounds, cornices, gutters, pipes, balconies; dormers at 1.5 times this) of buildings further away than this (metres) are switched off. In the maze you can hardly see that far, but Unity still draws them when they are hidden behind other houses. The windows in the walls stay. 0 = never switched off.")]
+    public float facadeCullDistance = 60f;
     [Tooltip("The window and door models cast shadows (frames and reveals). Untick if the frame rate drops.")]
     public bool decorShadows = true;
     [Tooltip("Turns the front of every model around. Tick this if the windows and doors look inside out.")]
@@ -785,6 +787,8 @@ public partial class MazeCityGenerator
 
     // Non-readonly so Unity restores the live group references on script reload.
     List<DecorGroup> decorGroups = new List<DecorGroup>();
+    List<DecorGroup> facadeParts = new List<DecorGroup>();       // Facade_N meshes
+    List<DecorGroup> facadeRoofParts = new List<DecorGroup>();   // FacadeRoof_N meshes (dormers), seen from further away
     readonly System.Text.StringBuilder decorLog = new System.Text.StringBuilder();
     float nextDecorCheck;
     bool decorChecked;
@@ -793,6 +797,8 @@ public partial class MazeCityGenerator
     {
         decorChecked = false;
         decorGroups.Clear();
+        facadeParts.Clear();
+        facadeRoofParts.Clear();
         decorLog.Length = 0;
         if (!roofsEnabled) roofInfos.Clear();   // roofs of an earlier build are gone
         if (!decorEnabled || root == null) return;
@@ -1049,7 +1055,7 @@ public partial class MazeCityGenerator
                         lo = cursor, hi = gapEnd, court = kind == 1 };
                     bool regular = kind >= 0 && gapEnd - cursor >= DecorMinWall;
                     if (regular) segs.Add(s);
-                    spans.Add((s, regular ? -1 : -2));
+                    spans.Add((s, regular ? -1 : (kind < 0 ? -3 : -2)));   // -3 = faces out of the city: nobody sees it
                 }
                 if (k < cover.Count)
                 {
@@ -1130,7 +1136,8 @@ public partial class MazeCityGenerator
         float y0 = frame.min.y + OpeningInset;
         float y1 = frame.max.y - OpeningInset + extraTop;
         bool inWall = reveal > 0f && AddWallOpening(lot, s, u0, u1, y0, y1, reveal, toGround,
-            extraTop, toGround && p.label != null && p.label.Contains("Old_Wooden_Door"));
+            extraTop, toGround && p.label != null && p.label.Contains("Old_Wooden_Door"),
+            p.arched && p.archRise > 0.03f ? p.archRise : 0f);
         PlaceDecor(p, group, inWall ? point - s.normal * reveal : point + s.normal * dgOut, s.normal, onFloor);
         return inWall;
     }
@@ -1392,7 +1399,7 @@ public partial class MazeCityGenerator
                         float sill = Mathf.Clamp(floorH - 0.45f - wp.height, 0.25f, f == 0 ? 1.1f : 0.9f);
                         float yc = floorBase + sill + wp.height * 0.5f;
 
-                        bool pair = pairs && wp.width < 1.05f && bw - 0.5f >= 2f * wp.width + 0.12f;
+                        bool pair = pairs && !wp.arched && wp.width < 1.05f && bw - 0.5f >= 2f * wp.width + 0.12f;
                         float off = pair ? wp.width * 0.5f + 0.06f : 0f;
                         float dgw = sp == null ? 0f : (f == 0 ? sp.dg0 : sp.dgUp);   // the face of the wall here (stone base, battens)
                         float reveal = WindowReveal(fc);
@@ -1444,7 +1451,7 @@ public partial class MazeCityGenerator
         if (!decorEnabled || !realisticScale || Time.unscaledTime < nextDecorCheck) return;
         nextDecorCheck = Time.unscaledTime + 0.15f;
         if (!decorChecked && decorGroups.Count == 0) RecoverDecorGroups();
-        if (decorChecked && decorCullDistance <= 0f && !decorWasCulled) return;
+        if (decorChecked && decorCullDistance <= 0f && facadeCullDistance <= 0f && !decorWasCulled) return;
         Camera cam = Camera.main;
         if (cam == null && xrOrigin == null) return;
         Vector3 cp = cam != null ? cam.transform.position : xrOrigin.position;
@@ -1458,6 +1465,23 @@ public partial class MazeCityGenerator
             float d = Mathf.Sqrt(dx * dx + dz * dz) - g.radius;
             bool on = g.t.gameObject.activeSelf;
             bool want = !decorWasCulled || d < decorCullDistance + (on ? 8f : 0f);
+            if (want != on) g.t.gameObject.SetActive(want);
+        }
+        CullParts(facadeParts, facadeCullDistance, cp);
+        CullParts(facadeRoofParts, facadeCullDistance * 1.5f, cp);
+    }
+
+    // Switch facade detail meshes off beyond dist (8 m hysteresis so they do not flicker at the edge)
+    static void CullParts(List<DecorGroup> parts, float dist, Vector3 cp)
+    {
+        for (int i = 0; i < parts.Count; i++)
+        {
+            DecorGroup g = parts[i];
+            if (g.t == null) continue;
+            float dx = g.centre.x - cp.x, dz = g.centre.z - cp.z;
+            float d = Mathf.Sqrt(dx * dx + dz * dz) - g.radius;
+            bool on = g.t.gameObject.activeSelf;
+            bool want = dist <= 0f || d < dist + (on ? 8f : 0f);
             if (want != on) g.t.gameObject.SetActive(want);
         }
     }

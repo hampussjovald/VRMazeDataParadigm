@@ -364,7 +364,8 @@ public partial class MazeCityGenerator
         // Chimneys have their own footprint and are mapped separately below.
         if (tileTextures && wallMetres > 0f)
         {
-            var wrap = new WallWrap(dx, dz, ShellRadius(dx, dz), wallMetres, wallMat, new Vector3(cx, yb, cz));
+            var wrap = wallShells.TryGetValue(index, out ShellInfo shell) ? shell.wrap :
+                new WallWrap(dx, dz, ShellRadius(dx, dz), wallMetres, wallMat, new Vector3(cx, yb, cz));
             foreach (int vertex in m.wallTris)
             {
                 Vector3 n = m.n[vertex], p = m.v[vertex];

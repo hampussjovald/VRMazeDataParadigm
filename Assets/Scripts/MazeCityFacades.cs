@@ -120,8 +120,13 @@ public partial class MazeCityGenerator
         public readonly List<Vector2> uv = new List<Vector2>(512);
         public readonly List<int>[] tris = new List<int>[FSlots];
 
-        // UV4 is only needed on meshes with projecting bays.
-        public List<Vector3> skyOffsets;
+        public WallChart[] charts;
+        public List<Vector4> wear;
+        public void BeginWear(int start)
+        {
+            if (wear == null) wear = new List<Vector4>(v.Count);
+            while (wear.Count < start) wear.Add(Vector4.zero);
+        }
         public Vector3 centre;
         public WallWrap wrap;
         public FStyle style;
@@ -249,12 +254,12 @@ public partial class MazeCityGenerator
 
     // A profile along a wall. prof: x = how far out of the wall, y = height; the points go from the foot of the profile up to
     // its top, anticlockwise seen from the side with the wall on the left (the closing line along the wall is not drawn).
-    void FExtrude(FMesh m, int slot, DecorSeg s, Vector2[] prof, float u0, float u1, bool capL, bool capR)
+    void FExtrude(FMesh m, int slot, DecorSeg s, Vector2[] prof, float u0, float u1, bool capL, bool capR, bool mitre = false)
     {
         if (prof == null) return;
         var list = new List<FPt>(prof.Length);
         foreach (Vector2 p in prof) list.Add(new FPt(p, false));
-        FExtrudeEx(m, slot, s, list, u0, u1, capL, capR, false, false);
+        FExtrudeEx(m, slot, s, list, u0, u1, capL, capR, false, false, mitre: mitre);
     }
 
     // The sharp corners of a profile become small rounded edges (a real stone or a painted board never has a razor edge).
@@ -322,10 +327,11 @@ public partial class MazeCityGenerator
     // is a cap, and (for stone, plaster and the wall material) a long run is not perfectly straight: it sags and rises by a
     // few millimetres, never at its ends, so the pieces still meet at the corners. skipFirst / skipLast leave out the first /
     // last face of the profile (it lies against something).
-    void FExtrudeEx(FMesh m, int slot, DecorSeg s, List<FPt> raw, float u0, float u1, bool capL, bool capR, bool skipFirst, bool skipLast, int course = -1, bool wornStep = false, bool mitre = false)
+    void FExtrudeEx(FMesh m, int slot, DecorSeg s, List<FPt> raw, float u0, float u1, bool capL, bool capR, bool skipFirst, bool skipLast, int course = -1, bool wornStep = false, bool mitre = false, bool preCut = false)
     {
         if (raw == null || raw.Count < 2 || u1 - u0 < 1e-5f) return;
-        List<FPt> prof = FRoundProfile(raw, skipFirst, skipLast);
+        int firstVertex = m.v.Count;
+        List<FPt> prof = preCut ? raw : FRoundProfile(raw, skipFirst, skipLast);
         int count = prof.Count;
         Vector3 nn = s.normal, uu = FU(s);
 
@@ -339,7 +345,10 @@ public partial class MazeCityGenerator
             ymax = Mathf.Max(ymax, p.y);
         }
         float bevel = Mathf.Min(FBevel, 0.25f * (u1 - u0), 0.3f * (xmax - xmin), 0.3f * (ymax - ymin));
-        bool bevelL = capL && bevel > 1e-4f, bevelR = capR && bevel > 1e-4f;
+        // A course ends against a jamb or its matching infill. Chamfering
+        // only one side of that joint opened a view through to the brick.
+        bool bevelL = !preCut && course < 0 && capL && bevel > 1e-4f;
+        bool bevelR = !preCut && course < 0 && capR && bevel > 1e-4f;
 
         // the profile at a chamfered end: pulled in by the chamfer
         var inset = new Vector2[count];
@@ -349,7 +358,7 @@ public partial class MazeCityGenerator
             // Scale the complete profile into the chamfer. Clamping individual
             // points collapses the rounded edges of thin flashings and pipe clips.
             float x = p.x - bevel * Mathf.InverseLerp(xmin, xmax, p.x);
-            float y = p.y + bevel * (1f - 2f * Mathf.InverseLerp(ymin, ymax, p.y));
+            float y = course >= 0 ? p.y : p.y + bevel * (1f - 2f * Mathf.InverseLerp(ymin, ymax, p.y));
             inset[i] = new Vector2(x, y);
         }
 
@@ -459,9 +468,22 @@ public partial class MazeCityGenerator
         Vector3 RingPoint(int ring, Vector2 q)
         {
             float u = ru[ring];
-            if (mitre && ring == 0 && !capL) u -= q.x;
-            if (mitre && ring == rings - 1 && !capR) u += q.x;
-            return FP(s, u, q.y + dy[ring], q.x + dd[ring]);
+            float depth = q.x;
+            // An uncapped stone course may also end at a window cut.
+            bool left = mitre && ring == 0 && !capL && (course < 0 || u0 == s.lo);
+            bool right = mitre && ring == rings - 1 && !capR && (course < 0 || u1 == s.hi);
+            if (left || right)
+            {
+                // A rounded wall retreats (1 - 1/sqrt(2)) radii along
+                // each axis. Carry the rear of the mitre inside that arc,
+                // leaving the moulded edges and gutter profile in place.
+                if (depth == 0f && slot != FMetal) depth = -0.5f * m.wrap.radius;
+                u += left ? -depth : depth;
+            }
+            // The buried top of a cornice must clear the shell's roof cap.
+            float y = q.y + dy[ring];
+            if (depth < q.x && q.y == ymax) y -= 0.001f;
+            return FP(s, u, y, depth + dd[ring]);
         }
         List<int> list = m.tris[slot];
         for (int k = 0; k + 1 < rings; k++)
@@ -549,7 +571,14 @@ public partial class MazeCityGenerator
                 Vector2 q = rIn[k] ? inset[i - 1] : prof[i - 1].p;
                 pts[i] = FP(s, uc, q.y + dy[k], q.x + dd[k]);
             }
-            FProfileCap(m, slot, s, pts, capHint, uc, xmax - bevel, side == 0 ? -1f : 1f);
+            FProfileCap(m, slot, s, pts, capHint, uc, xmax - (rIn[k] ? bevel : 0f), side == 0 ? -1f : 1f);
+        }
+        if (course >= 0 || slot == FClad)
+        {
+            WallChart chart = m.charts?[WallSide(nn)];
+            if (chart == null) return;
+            m.BeginWear(firstVertex);
+            for (int k = firstVertex; k < m.v.Count; k++) m.wear.Add(chart.Wear(m.v[k]));
         }
     }
 
@@ -702,56 +731,81 @@ public partial class MazeCityGenerator
     // Wall features
     // =====================================================================
 
-    // The rusticated stone base of the ground floor: courses of about 0.6 m with a V-shaped joint between them (both courses are
-    // chamfered there), cut around the holes of the windows and the door, with a flat stone over and under each hole inside its
-    // course and a keystone over every window. e0 / e1 = how far it runs on past the corner at the two ends (a corner where the
-    // next wall has a base too). holes = the holes of this wall, sorted along it.
-    void FBase(FacadeCtx fc, DecorSeg s, float yTop, float e0, float e1, List<WallOpening> holes)
+    // Each course turns at the actual wall plane. Extending both slabs by
+    // the full depth left two overlapping beds at every outside corner.
+    void FBase(FacadeCtx fc, DecorSeg s, float yTop, bool turnL, bool turnR, List<WallOpening> holes)
     {
         int n = Mathf.Max(1, Mathf.RoundToInt((yTop - fc.y0) / 0.6f));
         float h = (yTop - fc.y0) / n;
-        float lo = s.lo - e0, hi = s.hi + e1;
+        float lo = s.lo, hi = s.hi;
         for (int k = 0; k < n; k++)
         {
             float ya = fc.y0 + k * h, yb = fc.y0 + (k + 1) * h;
             float a = lo;
-            bool capA = false;
             foreach (WallOpening o in holes)
             {
                 if (o.y1 <= ya + 0.001f || o.y0 >= yb - 0.001f) continue;   // the hole does not reach into this course
-                if (o.u0 > a + 0.01f) FCourse(fc, s, a, o.u0, ya, yb, k, capA, true);
+                if (o.u0 > a + 0.01f) FCourse(fc, s, a, o.u0, ya, yb, k, a == lo && !turnL, false);
                 a = Mathf.Max(a, o.u1);
-                capA = true;
-                if (o.y1 < yb - 0.02f) FBoxX(fc.m, FStone, s, o.u0, o.u1, o.y1, yb, 0f, FBaseDepth, false, false, true, false);
-                if (o.y0 > ya + 0.02f) FBoxX(fc.m, FStone, s, o.u0, o.u1, ya, o.y0, 0f, FBaseDepth, false, false, false, true);
+                // The horizontal beds continue across the full wall. Turn
+                // the stone into the opening only at its actual sill/head.
+                if (o.y1 < yb - 0.002f) FCourse(fc, s, o.u0, o.u1, o.y1, yb, k, false, false, head: true);
+                if (o.y0 > ya + 0.002f) FCourse(fc, s, o.u0, o.u1, ya, o.y0, k, false, false, sill: true);
             }
-            if (hi > a + 0.01f) FCourse(fc, s, a, hi, ya, yb, k, capA, false);
+            if (hi > a + 0.01f) FCourse(fc, s, a, hi, ya, yb, k, a == lo && !turnL, !turnR);
         }
-        // FDress owns the head and jambs, including arched openings.
+        // A single limestone return bridges the wall to the dressed face.
+        // Individual course end caps here used to overlap the jamb and expose
+        // a strip of dark granite through its inner edge at every bed joint.
+        foreach (var o in holes)
+        {
+            float top = Mathf.Min(yTop, o.y1 - o.archRise);
+            if (top <= o.y0) continue;
+            Vector3 P(float u, float y, float d) => FP(s, u, y, d);
+            void Lining(float u, Vector3 normal)
+            {
+                FPoly(fc.m, FTrim, new[] { P(u,o.y0,0), P(u,top,0),
+                    P(u,top,FBaseDepth), P(u,o.y0,FBaseDepth) }, normal);
+            }
+            Lining(o.u0, FU(s));
+            Lining(o.u1, -FU(s));
+            if (o.archRise <= 0f && o.y1 <= yTop)
+                FPoly(fc.m, FTrim, new[] { P(o.u0,top,0), P(o.u1,top,0),
+                    P(o.u1,top,FBaseDepth), P(o.u0,top,FBaseDepth) }, Vector3.down);
+            if (!o.floor)
+                FPoly(fc.m, FTrim, new[] { P(o.u0,o.y0,0), P(o.u1,o.y0,0),
+                    P(o.u1,o.y0,FBaseDepth), P(o.u0,o.y0,FBaseDepth) }, Vector3.up);
+        }
     }
 
     // One course of the base from u0 to u1 and from ya to yb, chamfered at its top and (except the lowest one) at its bottom
-    void FCourse(FacadeCtx fc, DecorSeg s, float u0, float u1, float ya, float yb, int course, bool capL, bool capR)
+    void FCourse(FacadeCtx fc, DecorSeg s, float u0, float u1, float ya, float yb, int course, bool capL, bool capR,
+                 bool head = false, bool sill = false)
     {
-        bool lowest = course == 0;
-        const float v = 0.016f;
+        bool lowest = course == 0 && !head;
+        float v = Mathf.Min(0.016f, (yb - ya) * 0.35f);
         var prof = new List<FPt>(6);
         prof.Add(new FPt(new Vector2(0f, ya), false));
-        if (lowest) prof.Add(new FPt(new Vector2(FBaseDepth, ya), false));
+        if (lowest || head) prof.Add(new FPt(new Vector2(FBaseDepth, ya), false));
         else
         {
             prof.Add(new FPt(new Vector2(FBaseDepth - v, ya), false));
             prof.Add(new FPt(new Vector2(FBaseDepth, ya + v), false));
         }
-        prof.Add(new FPt(new Vector2(FBaseDepth, yb - v), false));
-        prof.Add(new FPt(new Vector2(FBaseDepth - v, yb), false));
+        if (sill) prof.Add(new FPt(new Vector2(FBaseDepth, yb), false));
+        else
+        {
+            prof.Add(new FPt(new Vector2(FBaseDepth, yb - v), false));
+            prof.Add(new FPt(new Vector2(FBaseDepth - v, yb), false));
+        }
         prof.Add(new FPt(new Vector2(0f, yb), false));
-        FExtrudeEx(fc.m, FStone, s, prof, u0, u1, capL, capR, lowest, false, course);
+        FExtrudeEx(fc.m, FStone, s, prof, u0, u1, capL, capR, lowest || head, sill, course, mitre: true);
     }
 
     // The belt course (kordongband) between the stone base and the first floor: a band with a bead under a weathered top
     void FBelt(FacadeCtx fc, DecorSeg s, float y, float u0, float u1, bool capL, bool capR)
     {
+        RecordOverhang(fc, s, u0, u1, y - 0.14f, 0.15f);
         var prof = new List<FPt>(24);
         prof.Add(new FPt(new Vector2(0f, y - 0.14f), false));
         prof.Add(new FPt(new Vector2(0.11f, y - 0.14f), false));
@@ -775,6 +829,7 @@ public partial class MazeCityGenerator
     // cove and a bead, a drip under the corona), not stacked steps.
     void FCornice(FacadeCtx fc, DecorSeg s, float yt, float u0, float u1, bool capL, bool capR)
     {
+        RecordOverhang(fc, s, u0, u1, yt - FCorniceDrop(fc), fc.style == FStyle.Stone ? 0.39f : 0.18f);
         var prof = new List<FPt>(48);
         int slot = FTrim;
         if (fc.plain || fc.style == FStyle.Brick)
@@ -885,27 +940,8 @@ public partial class MazeCityGenerator
         float plane = outerSash ? d + 0.074f : (recessed ? d - 0.003f : d + 0.012f);
         void Strip(float a, float b, float bottom, float top)
         {
-            if (outerSash)
-            {
-                // Capture side light on the deep inner edges without extruding
-                // the concealed back and every joint as a separate solid.
-                float back = d + 0.018f;
-                Vector3 axis = FU(face);
-                if (b - a > top - bottom)
-                {
-                    if (bottom > y0) FPoly(fc.m, FTrim, new[] { FP(face,a,bottom,back), FP(face,b,bottom,back),
-                        FP(face,b,bottom,plane), FP(face,a,bottom,plane) }, Vector3.down);
-                    if (top < y1) FPoly(fc.m, FTrim, new[] { FP(face,a,top,back), FP(face,b,top,back),
-                        FP(face,b,top,plane), FP(face,a,top,plane) }, Vector3.up);
-                }
-                else
-                {
-                    if (a > u0) FPoly(fc.m, FTrim, new[] { FP(face,a,bottom,back), FP(face,a,top,back),
-                        FP(face,a,top,plane), FP(face,a,bottom,plane) }, -axis);
-                    if (b < u1) FPoly(fc.m, FTrim, new[] { FP(face,b,bottom,back), FP(face,b,top,back),
-                        FP(face,b,top,plane), FP(face,b,bottom,plane) }, axis);
-                }
-            }
+            // Use one rail at each junction. The mitred glazing beads below
+            // close the visible edges and return all the way to the pane.
             FPoly(fc.m, FTrim, new[] {
                 FP(face, a, bottom, plane), FP(face, b, bottom, plane),
                 FP(face, b, top, plane), FP(face, a, top, plane)
@@ -923,10 +959,134 @@ public partial class MazeCityGenerator
         float split = y0 + height * (fc.style == FStyle.Modern ? 0.76f : 0.66f);
         bool transom = height >= 1.35f;
         if (transom) Strip(u0 + rail, u1 - rail, split - rail * 0.5f, split + rail * 0.5f);
-        if (width < 0.8f) return;
+        bool paired = width >= 0.8f;
         float left = mid - rail * 0.5f, right = mid + rail * 0.5f;
-        Strip(left, right, y0 + rail, transom ? split - rail * 0.5f : y1 - rail);
-        if (transom) Strip(left, right, split + rail * 0.5f, y1 - rail);
+        if (paired)
+        {
+            Strip(left, right, y0 + rail, transom ? split - rail * 0.5f : y1 - rail);
+            if (transom) Strip(left, right, split + rail * 0.5f, y1 - rail);
+        }
+        if (!outerSash) return;
+
+        // A narrow bevel, a recessed flat and the sloped putty bed meet
+        // around each light. All four mitres share the same corner points.
+        void Light(float l, float r, float sill, float head)
+        {
+            if (Mathf.Min(r - l, head - sill) < 0.10f) return;
+            Vector3 Corner(int corner, float insetBy, float depth)
+            {
+                return FP(face, corner == 0 || corner == 3 ? l + insetBy : r - insetBy,
+                    corner < 2 ? sill + insetBy : head - insetBy, depth);
+            }
+            void Ring(float a, float da, float b, float db)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    int j = (i + 1) % 4;
+                    FPoly(fc.m, FTrim, new[] { Corner(i,a,da), Corner(j,a,da),
+                        Corner(j,b,db), Corner(i,b,db) }, face.normal);
+                }
+            }
+            Ring(0f, plane, 0.008f, plane - 0.012f);
+            Ring(0.008f, plane - 0.012f, 0.021f, plane - 0.012f);
+            Ring(0.021f, plane - 0.012f, 0.033f, d - 0.012f);
+        }
+        void Row(float lo, float hi)
+        {
+            Light(u0 + rail, paired ? left : u1 - rail, lo, hi);
+            if (paired) Light(right, u1 - rail, lo, hi);
+        }
+        Row(y0 + rail, transom ? split - rail * 0.5f : y1 - rail);
+        if (transom) Row(split + rail * 0.5f, y1 - rail);
+    }
+
+    // Sections with their own cut edges need no automatic rounding. Keeping
+    // these as single strips also makes the end returns match the moulding.
+    void FCutTrim(FMesh m, int slot, DecorSeg s, float a, float b, float d, float y, params Vector2[] profile)
+    {
+        var strip = new List<FPt>(profile.Length);
+        foreach (var p in profile) strip.Add(new FPt(p + new Vector2(d, y), false));
+        FExtrudeEx(m, slot, s, strip, a, b, true, true, false, false, preCut: true);
+    }
+
+    void FWindowHead(FMesh m, DecorSeg s, float a, float b, float y, float d, bool ornate)
+    {
+        float lip = ornate ? 0.145f : 0.109f;
+        FCutTrim(m, FTrim, s, a, b, d, y,
+            new Vector2(0f, 0), new Vector2(0.055f, 0), new Vector2(0.071f, 0.012f),
+            new Vector2(0.071f, 0.032f), new Vector2(0.058f, 0.037f), new Vector2(0.058f, 0.094f),
+            new Vector2(lip - 0.027f, 0.118f), new Vector2(lip - 0.009f, 0.118f),
+            new Vector2(lip, 0.126f), new Vector2(lip, 0.145f), new Vector2(0.008f, 0.164f),
+            new Vector2(-0.005f, 0.164f));
+    }
+
+    // Sweep the stone from the reveal towards the outside of the casing.
+    // The texture follows the actual section, including the beads and returns.
+    // x is a fraction of the width, y a fraction of the projection.
+    static readonly Vector2[] PlainJamb = {
+        new Vector2(0,0), new Vector2(0,0.46f), new Vector2(0.17f,0.89f),
+        new Vector2(0.25f,1), new Vector2(0.91f,1), new Vector2(1,0.83f), new Vector2(1,0)
+    };
+    static readonly Vector2[] MouldedJamb = {
+        new Vector2(0,0), new Vector2(0,0.61f), new Vector2(0.065f,0.79f),
+        new Vector2(0.12f,0.83f), new Vector2(0.17f,0.78f), new Vector2(0.20f,0.68f),
+        new Vector2(0.28f,0.64f), new Vector2(0.66f,0.64f), new Vector2(0.76f,0.77f),
+        new Vector2(0.79f,0.95f), new Vector2(0.84f,1), new Vector2(0.95f,1),
+        new Vector2(1,0.91f), new Vector2(1,0)
+    };
+
+    void FJamb(FMesh m, DecorSeg s, float edge, float span, float bottom, float top,
+               float back, float depth, bool moulded, bool pier = false)
+    {
+        if (top - bottom < 0.01f) return;
+        Vector2[] section = moulded ? MouldedJamb : PlainJamb;
+        Vector3 along = FU(s);
+        float sign = Mathf.Sign(span);
+        int blocks = pier ? Mathf.Clamp(Mathf.RoundToInt((top - bottom) / 0.62f), 1, 6) : 1;
+        for (int block = 0; block < blocks; block++)
+        {
+            float y0 = Mathf.Lerp(bottom, top, block / (float)blocks);
+            float y1 = Mathf.Lerp(bottom, top, (block + 1f) / blocks);
+            // Dress each course separately. The recessed beds meet at a common
+            // depth so there are no open cracks when viewed from the side.
+            float drift = 0.002f * Mathf.Cos(edge * 43.1f + block * 3.8f + bottom);
+            float projection = depth + drift;
+            float start = y0 + (block == 0 ? 0f : 0.009f);
+            float end = y1 - (block == blocks - 1 ? 0f : 0.009f);
+            float path = edge - sign * projection;
+            for (int j = 1; j < section.Length; j++)
+            {
+                Vector2 a = section[j - 1], b = section[j];
+                float du = (b.x - a.x) * span, dd = (b.y - a.y) * projection;
+                float next = path + sign * Mathf.Sqrt(du * du + dd * dd);
+                Vector3 normal = (s.normal * du - along * dd) * sign;
+                Vector3 P(Vector2 q, float y, float d) => FP(s, edge + q.x * span, y, back + q.y * d);
+
+                void Strip(float lo, float hi, float near, float far)
+                {
+                    int first = m.v.Count;
+                    FPoly(m, FTrim, new[] { P(a, lo, near), P(b, lo, near), P(b, hi, far), P(a, hi, far) }, normal);
+                    for (int k = first; k < m.v.Count; k++)
+                    {
+                        // FPoly can reverse the winding. Both rows keep the same U.
+                        bool atB = k == first + 1 || k == first + 2;
+                        m.uv[k] = new Vector2(atB ? next : path, m.v[k].y);
+                    }
+                }
+                if (start > y0) Strip(y0, start, depth - 0.013f, projection);
+                Strip(start, end, projection, projection);
+                if (end < y1) Strip(end, y1, projection, depth - 0.013f);
+                // The sloping shoulders of an arch can expose part of the end.
+                if (!pier && a.x != b.x)
+                {
+                    FPoly(m, FTrim, new[] { P(a, y1, projection), P(b, y1, projection),
+                        P(b, y1, 0), P(a, y1, 0) }, Vector3.up);
+                    FPoly(m, FTrim, new[] { P(a, y0, projection), P(b, y0, projection),
+                        P(b, y0, 0), P(a, y0, 0) }, Vector3.down);
+                }
+                path = next;
+            }
+        }
     }
 
     // Sill and surround of a window (or of a pair): u0..u1, y0..y1 = the hole (the frame), dg = the face of the wall there,
@@ -937,14 +1097,14 @@ public partial class MazeCityGenerator
     {
         FMesh m = fc.m;
         float u = (u0 + u1) * 0.5f, w = u1 - u0;
+        float rise = arched ? Mathf.Min(archRise, w * 0.5f) : 0f;
+        bool curved = rise > 0.03f;
         if (reveal > 0f)
-        {
-            FSill(m, s, u0 - 0.02f, u1 + 0.02f, y0, -reveal + 0.035f, dg + 0.05f);   // sheet metal, under the frame and out over the wall
-            if (arched && archRise > 0.03f) FArchHead(fc, s, u0, u1, y1, archRise, dg, reveal, onBase);
-        }
+            FSill(m, s, u0 - 0.02f, u1 + 0.02f, y0, -reveal + 0.035f, dg + 0.05f);
+        if (curved) FArchHead(fc, s, u0, u1, y1, rise, dg, reveal, onBase);
         if (fc.style == FStyle.Modern)
         {
-            if (reveal > 0f) FFlashing(m, s, u0, u1, y0, y1);
+            if (reveal > 0f || curved) FFlashing(m, s, u0, u1, y0, curved ? y1 - rise : y1, curved);
             return;
         }
         float sw = w + 0.24f;
@@ -960,21 +1120,17 @@ public partial class MazeCityGenerator
         }
         // Close the jambs against the stool and the actual spring line.
         const float band = 0.11f;
-        float jambTop = y1;
-        if (arched && reveal <= 0f) jambTop -= w * 0.5f;
-        else if (arched && archRise > 0.03f) jambTop -= archRise;
+        float jambTop = curved ? y1 - rise - 0.076f : y1;
         float foot = door ? y0 : sTop;
-        FBox(m, FTrim, s, u0 - band, u0, foot, jambTop, dg - 0.006f, dg + 0.046f);
-        FBox(m, FTrim, s, u1, u1 + band, foot, jambTop, dg - 0.006f, dg + 0.046f);
-        if (arched && (reveal <= 0f || archRise > 0.03f))
-        {
-            if (reveal <= 0f) FArch(m, FTrim, s, u, y1 - w * 0.5f, w * 0.5f + 0.015f, w * 0.5f + 0.17f, dg, dg + 0.08f, 10);
-            return;
-        }
+        bool carved = !fc.plain && (fc.style == FStyle.Stone || fc.style == FStyle.Jugend);
+        float depth = carved ? 0.073f : 0.059f;
+        FJamb(m, s, u0, -band, foot, jambTop, dg, depth, carved);
+        FJamb(m, s, u1,  band, foot, jambTop, dg, depth, carved);
+        if (curved) return;
         float lw = w + 2f * band;
         if (onBase || fc.plain)
         {
-            FBox(m, FTrim, s, u0 - band, u1 + band, y1, y1 + 0.144f, dg - 0.006f, dg + 0.075f);
+            FWindowHead(m, s, u0 - band - 0.022f, u1 + band + 0.022f, y1, dg, carved);
             return;
         }
         if (fc.style == FStyle.Brick && floor < 2)
@@ -995,51 +1151,126 @@ public partial class MazeCityGenerator
             }
             return;
         }
-        FBox(m, FTrim, s, u - lw * 0.5f, u + lw * 0.5f, y1, y1 + 0.15f, dg, dg + 0.075f);
-        if (fc.style == FStyle.Stone)
+        if (fc.style == FStyle.Stone && floor == 1)
         {
-            if (floor == 1)
-                FPediment(m, FTrim, s, u - lw * 0.5f - 0.06f, u + lw * 0.5f + 0.06f, y1 + 0.15f, 0.3f, dg, dg + 0.1f);
-            else if (floor >= 2 && floor < 9)
-                FBox(m, FTrim, s, u - lw * 0.5f - 0.03f, u + lw * 0.5f + 0.03f, y1 + 0.15f, y1 + 0.2f, dg, dg + 0.1f);
+            FBox(m, FTrim, s, u0 - band, u1 + band, y1, y1 + 0.15f, dg, dg + 0.075f);
+            FPediment(m, FTrim, s, u0 - band - 0.06f, u1 + band + 0.06f, y1 + 0.15f, 0.3f, dg, dg + 0.1f);
         }
+        else FWindowHead(m, s, u0 - band - 0.034f, u1 + band + 0.034f, y1, dg, carved);
     }
 
     // A sheet metal window sill from dIn (in the reveal, under the frame) out to dOut, falling outwards, with a drip edge
     void FSill(FMesh m, DecorSeg s, float ua, float ub, float y0, float dIn, float dOut)
     {
-        var prof = new List<FPt>(4);
-        prof.Add(new FPt(new Vector2(dIn, y0 - 0.006f), false));
-        prof.Add(new FPt(new Vector2(dOut, y0 - 0.03f), false));
-        prof.Add(new FPt(new Vector2(dOut, y0 - 0.012f), false));
-        prof.Add(new FPt(new Vector2(dIn, y0 + 0.012f), false));
-        FExtrudeEx(m, FZinc, s, prof, ua, ub, true, true, false, false);
+        // Fold the front down and back to form a water break. The rear
+        // upstand runs beneath the sash, with a continuous sloping top.
+        FCutTrim(m, FZinc, s, ua, ub, 0f, y0,
+            new Vector2(dIn, -0.003f), new Vector2(dOut - 0.008f, -0.023f),
+            new Vector2(dOut - 0.006f, -0.041f), new Vector2(dOut + 0.004f, -0.044f),
+            new Vector2(dOut + 0.004f, -0.019f), new Vector2(dOut - 0.004f, -0.013f),
+            new Vector2(dIn, 0.007f));
     }
 
     // The zinc frame round a window of a modern house: it covers the cut ends of the boards
-    void FFlashing(FMesh m, DecorSeg s, float u0, float u1, float y0, float y1)
+    void FFlashing(FMesh m, DecorSeg s, float u0, float u1, float y0, float y1, bool curved)
     {
-        float d = FCladDepth + 0.008f;
-        FBoxX(m, FZinc, s, u0 - 0.05f, u0, y0, y1 + 0.05f, 0f, d, true, true, false, true);
-        FBoxX(m, FZinc, s, u1, u1 + 0.05f, y0, y1 + 0.05f, 0f, d, true, true, false, true);
-        FBoxX(m, FZinc, s, u0, u1, y1, y1 + 0.05f, 0f, d, false, false, true, true);
+        // Folded surround with a projecting rain hood. The outer flange
+        // sits over the ends of the vertical boards, including at the sill.
+        float d = FCladDepth + 0.012f;
+        if (curved)
+        {
+            // End the folded sheet on the exact cross-section of the hood.
+            // A chamfer on a box end here would pull it away from the arch.
+            for (int side = 0; side < 2; side++)
+            {
+                float edge = side == 0 ? u0 : u1;
+                float sign = side == 0 ? -1f : 1f;
+                Vector3 axis = FU(s) * sign;
+                Vector3 P(float x, float depth, float y) => FP(s, edge + sign * x, y, depth);
+                void Fold(float a, float da, float b, float db)
+                {
+                    FPoly(m, FZinc, new[] { P(a,da,y0-0.032f), P(b,db,y0-0.032f),
+                        P(b,db,y1), P(a,da,y1) }, s.normal * (b-a) - axis * (db-da));
+                }
+                Fold(0,0,0,0.082f);
+                Fold(0,0.082f,0.018f,0.082f);
+                Fold(0.018f,0.082f,0.018f,d);
+                Fold(0.018f,d,0.068f,d);
+                Fold(0.068f,d,0.068f,0);
+                FPoly(m, FZinc, new[] { P(0,0.082f,y0-0.032f), P(0.018f,0.082f,y0-0.032f),
+                    P(0.018f,d,y0-0.032f), P(0,d,y0-0.032f) }, Vector3.down);
+            }
+        }
+        else
+        {
+            FBoxX(m, FZinc, s, u0 - 0.068f, u0, y0 - 0.052f, y1 + 0.045f, 0f, d, true, true, false, false);
+            FBoxX(m, FZinc, s, u1, u1 + 0.068f, y0 - 0.052f, y1 + 0.045f, 0f, d, true, true, false, false);
+            FCutTrim(m, FZinc, s, u0 - 0.086f, u1 + 0.086f, 0f, y1,
+                new Vector2(0,0), new Vector2(d,0), new Vector2(d,0.038f),
+                new Vector2(0.094f,0.025f), new Vector2(0.101f,0.009f),
+                new Vector2(0.109f,0.009f), new Vector2(0.109f,0.037f),
+                new Vector2(0,0.069f));
+        }
+        FCutTrim(m, FZinc, s, u0 - 0.078f, u1 + 0.078f, 0f, y0,
+            new Vector2(0,-0.064f), new Vector2(0.052f,-0.064f),
+            new Vector2(0.061f,-0.052f), new Vector2(0.061f,-0.030f), new Vector2(0,-0.030f));
     }
 
-    // The head of an arched window that is set into the wall: the hole is a rectangle, so its two upper corners are filled with
-    // wall (flush with the face) down to the arch of the frame, the arch gets its soffit, and arch stones go round it.
+    // The shell and its dressing must sample the same curve.
+    const int WindowArchSteps = 24, PortalArchSteps = 16;
+
+    // Only the projecting cladding needs a second pair of spandrels.
     void FArchHead(FacadeCtx fc, DecorSeg s, float u0, float u1, float y1, float rise, float dg, float reveal, bool onBase)
     {
         FMesh m = fc.m;
+        bool zinc = fc.style == FStyle.Modern;
         float ySpring = y1 - rise;
-        Vector2 cen;
-        Vector2[] pts = FArchPoints(u0, u1, ySpring, rise, 16, out cen);
-        int slot = onBase ? FStone : FWall;
-        FSpandrels(m, slot, s, pts, y1, dg);
-        FIntrados(m, FTrim, s, pts, cen, dg, -reveal - 0.01f);
-        if (fc.style == FStyle.Modern) return;
-        FArchBand(m, FTrim, s, pts, cen, 0.15f, dg, dg + 0.07f);
-        float uc = (u0 + u1) * 0.5f;
-        FBoxX(m, FTrim, s, uc - 0.08f, uc + 0.08f, y1 - 0.02f, y1 + 0.22f, dg, dg + 0.1f, true, true, true, true);   // keystone
+        const int steps = WindowArchSteps;
+        float face = zinc ? 0f : dg;
+        Vector2[] opening = FArchPoints(u0, u1, ySpring, rise, steps, out var cen);
+        if (reveal > 0f && face > 0f)
+        {
+            FSpandrels(m, onBase ? FStone : FWall, s, opening, y1, face);
+            FArchReturn(m, FTrim, s, opening, cen, 0f, face, 0f, -1f);
+        }
+
+        // A radial cut at the end of a shallow arch leaves a triangular gap.
+        // Each profile starts on the same level seat, widening horizontally
+        // at the spring and vertically at the crown.
+        Vector2[] Guide(float width, out Vector2 centre) =>
+            FArchPoints(u0 - width, u1 + width, ySpring, rise + width, steps, out centre);
+        int slot = zinc ? FZinc : FTrim;
+        float width = zinc ? 0.068f : 0.15f;
+        float bed = face + (zinc ? 0.034f : 0.041f);
+        float nose = face + (zinc ? 0.082f : 0.081f);
+        Vector2[] outer = Guide(width, out var outerCen);
+        Vector2[] lip = Guide(zinc ? 0.018f : 0.031f, out var lipCen);
+        Vector3 P(Vector2 p, float d) => FP(s, p.x, p.y, d);
+        void Front(Vector2[] inner, Vector2[] edge, float d)
+        {
+            for (int i = 0; i < steps; i++)
+                FPoly(m, slot, new[] { P(inner[i], d), P(edge[i], d),
+                    P(edge[i + 1], d), P(inner[i + 1], d) }, s.normal);
+        }
+        Front(opening, lip, nose);
+        Front(lip, outer, bed);
+        FArchReturn(m, slot, s, opening, cen, 0, nose, face, -1);
+        FArchReturn(m, slot, s, lip, lipCen, 0, nose, bed, 1);
+        FArchReturn(m, slot, s, outer, outerCen, 0, bed, face, 1);
+        if (zinc) return;
+
+        float radius = Vector2.Distance(cen, opening[0]);
+        float halfAngle = Mathf.Atan2(0.5f * (u1 - u0), ySpring - cen.y);
+        int blocks = 2 * Mathf.Clamp(Mathf.RoundToInt(radius * halfAngle / 0.25f), 2, 6) + 1;
+        FArchStones(m, s, lip, outer, blocks, 0.0026f / (radius * 2f * halfAngle),
+            bed, face + 0.072f);
+        for (int side = 0; side < 2; side++)
+        {
+            float l = side == 0 ? u0 - width : u1;
+            FCutTrim(m, FTrim, s, l, l + width, face, ySpring,
+                new Vector2(0,-0.076f), new Vector2(0.077f,-0.076f),
+                new Vector2(0.093f,-0.037f), new Vector2(0.093f,0), new Vector2(0,0));
+        }
     }
 
     // Points along an arch over u0..u1 that springs at ySpring and rises by rise: a half circle when rise is half the span, a
@@ -1049,7 +1280,7 @@ public partial class MazeCityGenerator
         float hw = (u1 - u0) * 0.5f, uc = (u0 + u1) * 0.5f;
         rise = Mathf.Clamp(rise, 0.02f, hw);
         float rad = (hw * hw + rise * rise) / (2f * rise);
-        float cy = ySpring + rise - rad;
+        float cy = ySpring - Mathf.Max(0f, rad - rise);
         centre = new Vector2(uc, cy);
         float a0 = Mathf.Atan2(ySpring - cy, -hw), a1 = Mathf.Atan2(ySpring - cy, hw);
         var pts = new Vector2[n + 1];
@@ -1058,6 +1289,7 @@ public partial class MazeCityGenerator
             float a = Mathf.Lerp(a0, a1, i / (float)n);
             pts[i] = new Vector2(uc + rad * Mathf.Cos(a), cy + rad * Mathf.Sin(a));
         }
+        if (n % 2 == 0) pts[n / 2] = new Vector2(uc, ySpring + rise);
         pts[0] = new Vector2(u0, ySpring);
         pts[n] = new Vector2(u1, ySpring);
         return pts;
@@ -1067,17 +1299,27 @@ public partial class MazeCityGenerator
     // yTop = the top of the hole (the top of the arch).
     void FSpandrels(FMesh m, int slot, DecorSeg s, Vector2[] pts, float yTop, float d)
     {
+        int start = m.v.Count;
         int n = pts.Length - 1, mid = n / 2;
         float uL = pts[0].x, uR = pts[n].x;
         for (int i = 0; i < mid; i++)
             FPoly(m, slot, new[] { FP(s, uL, yTop, d), FP(s, pts[i].x, pts[i].y, d), FP(s, pts[i + 1].x, pts[i + 1].y, d) }, s.normal);
         for (int i = mid; i < n; i++)
             FPoly(m, slot, new[] { FP(s, uR, yTop, d), FP(s, pts[i].x, pts[i].y, d), FP(s, pts[i + 1].x, pts[i + 1].y, d) }, s.normal);
+        WallChart chart = m.charts?[WallSide(s.normal)];
+        if (chart != null)
+        {
+            // Carry exactly the same contact field across the filled corners
+            // as on the wall outside the original rectangular cut.
+            m.BeginWear(start);
+            for (int i = start; i < m.v.Count; i++) m.wear.Add(chart.Wear(m.v[i]));
+        }
     }
 
     // Four points counterclockwise in elevation. Return all exposed sides
     // into the wall, so the mortar joints read correctly at oblique angles.
-    void FStoneWedge(FMesh m, DecorSeg s, Vector2 a, Vector2 b, Vector2 c, Vector2 d, float back, float front)
+    void FStoneWedge(FMesh m, DecorSeg s, Vector2 a, Vector2 b, Vector2 c, Vector2 d, float back, float front,
+                     bool start = true, bool end = true, bool inner = true)
     {
         Vector3 Point(Vector2 p, float depth) => FP(s, p.x, p.y, depth);
         void Edge(Vector2 from, Vector2 to)
@@ -1087,13 +1329,33 @@ public partial class MazeCityGenerator
                 FU(s) * v.y - Vector3.up * v.x);
         }
         FPoly(m, FTrim, new[] { Point(a, front), Point(b, front), Point(c, front), Point(d, front) }, s.normal);
-        Edge(a, b); Edge(b, c); Edge(c, d); Edge(d, a);
+        if (end) Edge(a, b);
+        Edge(b, c);
+        if (start) Edge(c, d);
+        if (inner) Edge(d, a);
     }
 
-    // The soffit of an arch (pts from FArchPoints, centre = its centre) from the face dFront back to dBack
-    void FIntrados(FMesh m, int slot, DecorSeg s, Vector2[] pts, Vector2 centre, float dFront, float dBack)
+    // Follow every segment of the moulding, including through the centre
+    // stone. Only the actual mortar joints need radial end faces. The raised
+    // inner bead already closes the inside edge of each stone.
+    void FArchStones(FMesh m, DecorSeg s, Vector2[] lip, Vector2[] outer, int blocks,
+                     float joint, float bed, float face)
     {
-        FArchReturn(m, slot, s, pts, centre, 0f, dFront, dBack, -1f);
+        int steps = lip.Length - 1;
+        for (int k = 0; k < blocks; k++)
+        {
+            float first = steps * (k / (float)blocks + (k == 0 ? 0f : joint));
+            float last = steps * ((k + 1f) / blocks - (k == blocks - 1 ? 0f : joint));
+            float front = face + 0.004f * Mathf.Cos(s.plane * 3.1f + lip[0].x * 41f + k * 5.17f);
+            for (int i = Mathf.FloorToInt(first); i < last; i++)
+            {
+                float a = Mathf.Max(first - i, 0f), b = Mathf.Min(last - i, 1f);
+                Vector2 Lip(float t) => Vector2.Lerp(lip[i], lip[i + 1], t);
+                Vector2 Outer(float t) => Vector2.Lerp(outer[i], outer[i + 1], t);
+                FStoneWedge(m, s, Lip(b), Outer(b), Outer(a), Lip(a), bed, front,
+                    start: i <= first, end: i + 1 >= last, inner: false);
+            }
+        }
     }
 
     // Unroll a curved soffit by arc length. The two vertices at each station
@@ -1201,11 +1463,22 @@ public partial class MazeCityGenerator
         if (reveal > 0f) FBoxX(m, FStone, s, u0 - 0.02f, u1 + 0.02f, y0, y0 + 0.014f, -reveal - 0.01f, dg, false, false, false, true);
         if (simple)
         {
-            FBox(m, FTrim, s, u0 - 0.14f, u0, y0, yTop, dg, dg + 0.072f);
-            FBox(m, FTrim, s, u1, u1 + 0.14f, y0, yTop, dg, dg + 0.072f);
-            FBox(m, FTrim, s, u0 - 0.14f, u1 + 0.14f, yTop, yTop + 0.15f, dg, dg + 0.09f);
+            FJamb(m, s, u0, -0.14f, y0 + 0.101f, yTop, dg, 0.075f, false);
+            FJamb(m, s, u1,  0.14f, y0 + 0.101f, yTop, dg, 0.075f, false);
+            FWindowHead(m, s, u0 - 0.16f, u1 + 0.16f, yTop, dg, false);
             if (fc.style == FStyle.Modern && !fc.plain)
-                FBox(m, FZinc, s, u0 - 0.5f, u1 + 0.5f, yTop + 0.15f, yTop + 0.23f, dg, dg + 1.1f);   // a canopy
+            {
+                float projection = 0.83f;
+                FCutTrim(m, FZinc, s, u0 - 0.29f, u1 + 0.29f, dg, yTop + 0.168f,
+                    new Vector2(0f, 0.046f), new Vector2(projection - 0.03f, 0f),
+                    new Vector2(projection - 0.03f, -0.022f), new Vector2(projection, -0.022f),
+                    new Vector2(projection, 0.038f), new Vector2(0f, 0.096f));
+                RecordOverhang(fc, s, u0 - 0.29f, u1 + 0.29f, yTop + 0.16f, projection);
+                foreach (float x in new[] { u0 - 0.074f, u1 + 0.074f })
+                    FCutTrim(m, FMetal, s, x - 0.016f, x + 0.016f, dg, yTop + 0.17f,
+                        new Vector2(0,0.36f), new Vector2(0.69f,0.041f),
+                        new Vector2(0.69f,0.069f), new Vector2(0,0.39f));
+            }
             return;
         }
         const float pw = 0.26f;
@@ -1214,8 +1487,9 @@ public partial class MazeCityGenerator
         void Pier(float left, float right, float bearing)
         {
             FBoxX(m, FStone, s, left - 0.018f, right + 0.018f, y0, y0 + 0.39f, dg, dg + 0.155f, true, true, false, true);
-            FBoxX(m, FTrim, s, left, right, y0 + 0.39f, bearing - 0.11f, dg, dg + 0.104f, true, true, false, false);
-            FBox(m, FTrim, s, left + 0.038f, right - 0.038f, y0 + 0.455f, bearing - 0.18f, dg + 0.099f, dg + 0.121f);
+            bool leftPier = right <= ud;
+            FJamb(m, s, leftPier ? right : left, leftPier ? -pw : pw, y0 + 0.39f,
+                  bearing - 0.11f, dg, 0.133f, true, true);
             FExtrude(m, FTrim, s, new[] {
                 new Vector2(dg, bearing - 0.11f), new Vector2(dg + 0.13f, bearing - 0.11f),
                 new Vector2(dg + 0.13f, bearing - 0.087f), new Vector2(dg + 0.114f, bearing - 0.082f),
@@ -1232,39 +1506,38 @@ public partial class MazeCityGenerator
             // the fan light (glass with spokes like a wheel, over a transom) sits in the plane of the door
             float ySp = yTop + 0.02f, rin = wd * 0.5f;
             Vector2 cen;
-            Vector2[] pts = FArchPoints(u0, u1, ySp, rin, 16, out cen);
+            Vector2[] pts = FArchPoints(u0, u1, ySp, rin, PortalArchSteps, out cen);
             int wallSlot = onBase ? FStone : FWall;
             float dDoor = -reveal + 0.03f;
-            FSpandrels(m, wallSlot, s, pts, ySp + rin, dg);
-            FIntrados(m, FTrim, s, pts, cen, dg, dDoor - 0.01f);
+            if (dg > 0f)
+            {
+                FSpandrels(m, wallSlot, s, pts, ySp + rin, dg);
+                FArchReturn(m, FTrim, s, pts, cen, 0f, dg, 0f, -1f);
+            }
             FArchGlass(m, s, pts, cen, dDoor);
             FBoxX(m, FMetal, s, u0 - 0.01f, u1 + 0.01f, yTop - 0.01f, ySp + 0.05f, dDoor - 0.02f, dDoor + 0.05f, false, false, true, true);
             FArchBand(m, FMetal, s, pts, cen, -0.05f, dDoor - 0.02f, dDoor + 0.04f);
             for (int i = 1; i < 4; i++)
             {
-                Vector2 tip = pts[i * 4];
+                Vector2 tip = pts[i * PortalArchSteps / 4];
                 FBar(m, FMetal, s, cen + (tip - cen).normalized * 0.12f, tip, 0.035f, dDoor - 0.01f, dDoor + 0.035f);
             }
             Vector2 hubCen;
             Vector2[] hub = FArchPoints(ud - 0.13f, ud + 0.13f, ySp, 0.13f, 8, out hubCen);
             FArchBand(m, FMetal, s, hub, hubCen, -0.11f, dDoor - 0.01f, dDoor + 0.035f);
-            // the arch stones on the face, the keystone and the imposts the arch springs from
-            // The ring is backed by a continuous recessed mortar bed.
+            // The face stones share the exact contours of the bed and bead.
+            const float bead = 0.043f;
             FArchBand(m, FTrim, s, pts, cen, pw, dg, dg + 0.055f);
-            const int blocks = 15;
-            for (int i = 0; i < blocks; i++)
+            var lip = new Vector2[pts.Length];
+            var outer = new Vector2[pts.Length];
+            for (int i = 0; i < pts.Length; i++)
             {
-                bool key = i == blocks / 2;
-                float joint = 0.004f / rin;
-                float a = i * Mathf.PI / blocks + joint, b = (i + 1) * Mathf.PI / blocks - joint;
-                Vector2 right = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                Vector2 left = new Vector2(Mathf.Cos(b), Mathf.Sin(b));
-                float inner = rin + 0.039f, outer = rin + pw + (key ? 0.065f : 0f);
-                FStoneWedge(m, s, cen + right * inner, cen + right * outer,
-                    cen + left * outer, cen + left * inner, dg + 0.052f,
-                    dg + (key ? 0.166f : 0.116f + 0.005f * Mathf.Cos(i * 3.8f)));
+                Vector2 ray = (pts[i] - cen).normalized;
+                lip[i] = pts[i] + ray * bead;
+                outer[i] = pts[i] + ray * pw;
             }
-            FArchBand(m, FTrim, s, pts, cen, 0.043f, dg + 0.055f, dg + 0.132f);
+            FArchStones(m, s, lip, outer, 15, 0.004f / (Mathf.PI * rin), dg + 0.055f, dg + 0.116f);
+            FArchBand(m, FTrim, s, pts, cen, bead, dg + 0.055f, dg + 0.132f);
             return;
         }
         if (arch)
@@ -1285,7 +1558,21 @@ public partial class MazeCityGenerator
             return;
         }
         // A lintel and projecting weather cap over the pilasters.
-        FBox(m, FTrim, s, u0 - pw - 0.06f, u1 + pw + 0.06f, spring, spring + 0.22f, dg, dg + 0.2f);
+        RecordOverhang(fc, s, u0 - pw, u1 + pw, spring, 0.28f);
+        // Recessed frieze with a flared tablet over the door centre and
+        // raised bearings aligned with the two shafts.
+        FCutTrim(m, FTrim, s, u0 - pw - 0.06f, u1 + pw + 0.06f, dg, spring,
+            new Vector2(0f, 0f), new Vector2(0.155f, 0f), new Vector2(0.18f, 0.017f),
+            new Vector2(0.18f, 0.042f), new Vector2(0.148f, 0.055f),
+            new Vector2(0.148f, 0.163f), new Vector2(0.184f, 0.193f),
+            new Vector2(0.195f, 0.193f), new Vector2(0.195f, 0.22f), new Vector2(0f, 0.22f));
+        float halfTablet = Mathf.Clamp(wd * 0.074f, 0.086f, 0.16f);
+        FStoneWedge(m, s, new Vector2(ud - halfTablet, spring - 0.028f),
+            new Vector2(ud + halfTablet, spring - 0.028f),
+            new Vector2(ud + halfTablet + 0.046f, spring + 0.22f),
+            new Vector2(ud - halfTablet - 0.046f, spring + 0.22f), dg + 0.13f, dg + 0.213f);
+        foreach (float x in new[] { u0 - pw * 0.5f, u1 + pw * 0.5f })
+            FBox(m, FTrim, s, x - 0.106f, x + 0.106f, spring + 0.033f, spring + 0.189f, dg + 0.14f, dg + 0.191f);
         FExtrude(m, FTrim, s, new[] {
             new Vector2(dg, spring + 0.22f), new Vector2(dg + 0.214f, spring + 0.22f),
             new Vector2(dg + 0.251f, spring + 0.255f), new Vector2(dg + 0.30f, spring + 0.255f),
@@ -1433,6 +1720,8 @@ public partial class MazeCityGenerator
     void FDownspout(FacadeCtx fc, DecorSeg s, float u, float yTop, float? outlet = null)
     {
         FMesh m = fc.m;
+        WallContact(fc.index, s.normal, u - 0.03f, u + 0.03f, outlet ?? fc.y0, yTop,
+            0.22f, 0.2f, 0.18f, 0.34f);
         float dp = fc.hasBase ? 0.17f : 0.08f;   // clear of the belt course
         float yPipe;
         if (outlet.HasValue)
@@ -1465,29 +1754,17 @@ public partial class MazeCityGenerator
     }
 
     // Alternating dressed corner stones, made for both walls of a corner together (FacadeEnd): a course is laid on
-    // both walls or on neither, so the stones always meet. The X face owns the return at the corner.
+    // both walls or on neither. Match every bevel on their common mitre.
     const float FQuoinRelief = 0.058f;
 
     static float QuoinLength(DecorSeg s, int j) => (((j & 1) == 0) == s.xFace) ? 0.56f : 0.335f;
 
-    static bool QuoinClear(DecorSeg s, bool right, float length, float y, float pitch, List<WallOpening> holes)
-    {
-        float turn = s.xFace ? FQuoinRelief : 0f;
-        float left = right ? s.hi - length : s.lo - turn, end = right ? s.hi + turn : s.lo + length;
-        foreach (var hole in holes)
-            if (hole.u0 < end + 0.2f && hole.u1 > left - 0.2f &&
-                hole.y0 < y + pitch + 0.14f && hole.y1 > y - 0.22f) return false;
-        return true;
-    }
-
     void FQuoinCorners(FacadeCtx fc)
     {
         if (fc.quoins.Count == 0) return;
-        float first = fc.y0 + groundFloorHeight + 0.15f;
+        float belt = fc.y0 + groundFloorHeight;
         float last = fc.yTop - FCorniceDrop(fc);
-        if (last - first < 1f) return;
-        int count = Mathf.RoundToInt((last - first) / 0.49f);
-        float pitch = (last - first) / count;
+        bool hasBand = fc.floors > 1 && fc.style == FStyle.Brick;
         var done = new List<Vector2>();
         var holesA = new List<WallOpening>();
         var holesB = new List<WallOpening>();
@@ -1515,55 +1792,79 @@ public partial class MazeCityGenerator
             if (s.hi - s.lo < 1.2f || w.hi - w.lo < 1.2f) continue;
             WallOpeningsOn(fc.index, s, holesA);
             WallOpeningsOn(fc.index, w, holesB);
-            for (int j = 0; j < count; j++)
+            // The lower run ends at the plinth or at a dressed ground
+            // floor. Narrow the returns next to openings as a pair so that
+            // skipping a single long stone cannot break the vertical bond.
+            void Run(float bottom, float top)
             {
-                float y = first + j * pitch;
-                float ls = QuoinLength(s, j), lw = QuoinLength(w, j);
-                if (!QuoinClear(s, right, ls, y, pitch, holesA) || !QuoinClear(w, wHi, lw, y, pitch, holesB)) continue;
-                FQuoinStone(fc, s, right, y, pitch, ls);
-                FQuoinStone(fc, w, wHi, y, pitch, lw);
+                if (top - bottom < 0.2f) return;
+                int count = Mathf.Max(1, Mathf.RoundToInt((top - bottom) / 0.49f));
+                float pitch = (top - bottom) / count;
+                float Room(DecorSeg face, bool hi, List<WallOpening> openings)
+                {
+                    float room = 0.56f;
+                    foreach (var o in openings)
+                    {
+                        if (o.y0 >= top || o.y1 <= bottom) continue;
+                        float margin = o.floor ? 0.42f : 0.21f;
+                        room = Mathf.Min(room, (hi ? face.hi - o.u1 : o.u0 - face.lo) - margin);
+                    }
+                    return room;
+                }
+                float ls = Room(s, right, holesA), lw = Room(w, wHi, holesB);
+                if (ls < 0.16f || lw < 0.16f) return;
+                for (int j = 0; j < count; j++)
+                {
+                    float y = bottom + j * pitch;
+                    FQuoinStone(fc, s, right, y, pitch, Mathf.Min(ls, QuoinLength(s, j)));
+                    FQuoinStone(fc, w, wHi, y, pitch, Mathf.Min(lw, QuoinLength(w, j)));
+                }
             }
+
+            if (fc.hasBase) Run(belt + 0.14f, last);
+            else if (fc.style == FStyle.Brick)
+            {
+                float baseTop = Mathf.Max(FootingTop(fc, holesA), FootingTop(fc, holesB));
+                Run(baseTop, hasBand ? belt - 0.115f : last);
+                if (hasBand) Run(belt + 0.092f, last);
+            }
+            else Run(fc.y0, last);
         }
     }
 
-    // One corner stone on one wall, at its lo or hi end
     void FQuoinStone(FacadeCtx fc, DecorSeg s, bool right, float y, float pitch, float length)
     {
+        float lo = y + 0.002f, hi = y + pitch - 0.002f;
         const float relief = FQuoinRelief;
-        float turn = s.xFace ? relief : 0f;
-        float edge = right ? s.hi + turn : s.lo - turn;
-        float left = right ? s.hi - length : edge, end = right ? edge : s.lo + length;
-        // Keep the arris in plane, with a small chamfer either side of the bed joint.
-        float lo = y + 0.003f, hi = y + pitch - 0.003f;
-        Vector3 a = FP(s, left, lo + 0.014f, relief), b = FP(s, end, lo + 0.014f, relief);
-        Vector3 c = FP(s, end, hi - 0.014f, relief), d = FP(s, left, hi - 0.014f, relief);
-        Vector3 bottomL = FP(s, left, lo, relief - 0.014f), bottomR = FP(s, end, lo, relief - 0.014f);
-        Vector3 topL = FP(s, left, hi, relief - 0.014f), topR = FP(s, end, hi, relief - 0.014f);
-        FPoly(fc.m, FTrim, new[] { a, b, c, d }, s.normal);
-        FPoly(fc.m, FTrim, new[] { bottomL, bottomR, b, a }, s.normal - Vector3.up);
-        FPoly(fc.m, FTrim, new[] { d, c, topR, topL }, s.normal + Vector3.up);
-        FPoly(fc.m, FTrim, new[] { bottomL, bottomR, FP(s,end,lo,0f), FP(s,left,lo,0f) }, Vector3.down);
-        FPoly(fc.m, FTrim, new[] { topL, topR, FP(s,end,hi,0f), FP(s,left,hi,0f) }, Vector3.up);
-        if (right || s.xFace)
-            FPoly(fc.m, FTrim, new[] { FP(s,left,lo,0f), bottomL, a, d, topL, FP(s,left,hi,0f) }, -FU(s));
-        if (!right || s.xFace)
-            FPoly(fc.m, FTrim, new[] { FP(s,end,lo,0f), bottomR, b, c, topR, FP(s,end,hi,0f) }, FU(s));
+        var section = new List<FPt> {
+            new FPt(new Vector2(0, lo), false),
+            new FPt(new Vector2(relief - 0.014f, lo), false),
+            new FPt(new Vector2(relief, lo + 0.014f), false),
+            new FPt(new Vector2(relief, hi - 0.014f), false),
+            new FPt(new Vector2(relief - 0.014f, hi), false),
+            new FPt(new Vector2(0, hi), false)
+        };
+        FExtrudeEx(fc.m, FTrim, s, section, right ? s.hi - length : s.lo, right ? s.hi : s.lo + length,
+            right, !right, false, false, mitre: true, preCut: true);
+    }
+
+    static float FootingTop(FacadeCtx fc, List<WallOpening> holes)
+    {
+        float height = fc.style == FStyle.Modern ? 0.39f : 0.61f;
+        foreach (var h in holes)
+            if (!h.floor && h.y0 > fc.y0) height = Mathf.Min(height, h.y0 - fc.y0 - 0.13f);
+        return fc.y0 + (height < 0.15f ? 0f : height);
     }
 
     // A continuous granite footing stops at door reveals and steps down
     // under low sills. Keep all of the geometry against the wall.
     void FFooting(FacadeCtx fc, DecorSeg s, List<WallOpening> holes, float jambWidth = 0.26f)
     {
-        float height = fc.style == FStyle.Modern ? 0.39f : 0.61f;
-        foreach (var h in holes)
-            if (!h.floor && h.y0 > fc.y0) height = Mathf.Min(height, h.y0 - fc.y0 - 0.13f);
-        if (height < 0.15f) return;
-        float top = fc.y0 + height;
+        float top = FootingTop(fc, holes);
+        if (top <= fc.y0) return;
         void Span(float a, float b)
         {
-            if (b - a < 0.08f) return;
-            FCourse(fc, s, a, b, fc.y0, top - 0.066f, 0, true, true);
-            FBox(fc.m, FStone, s, a, b, top - 0.066f, top, 0f, 0.078f);
+            if (b - a >= 0.08f) fc.footings.Add((s, a, b, top));
         }
         float start = s.lo;
         foreach (var h in holes)
@@ -1578,6 +1879,27 @@ public partial class MazeCityGenerator
         Span(start, s.hi);
     }
 
+    // Match the finished runs after the door cuts and low sill heights
+    // are known. Interrupted or stepped footings retain their stop ends.
+    void FFootingCorners(FacadeCtx fc)
+    {
+        foreach (var run in fc.footings)
+        {
+            DecorSeg s = run.wall;
+            float top = run.top;
+            bool Meets(float u) => fc.footings.Exists(t => t.wall.xFace != s.xFace &&
+                Mathf.Abs(t.top - top) < 0.0001f && Mathf.Abs(t.wall.plane - u) < 0.002f &&
+                (Mathf.Abs(t.lo - s.plane) < 0.002f || Mathf.Abs(t.hi - s.plane) < 0.002f));
+            bool capL = run.lo != s.lo || !Meets(run.lo), capR = run.hi != s.hi || !Meets(run.hi);
+            FCourse(fc, s, run.lo, run.hi, fc.y0, top - 0.066f, 0, capL, capR);
+            FExtrude(fc.m, FStone, s, new[] {
+                new Vector2(0f, top - 0.066f), new Vector2(0.051f, top - 0.066f),
+                new Vector2(0.059f, top - 0.055f), new Vector2(0.083f, top - 0.055f),
+                new Vector2(0.083f, top - 0.021f), new Vector2(0.016f, top), new Vector2(0f, top)
+            }, run.lo, run.hi, capL, capR, mitre: true);
+        }
+    }
+
     // Vertical battens (the boards of a modern facade), cut around the holes of the windows and the doors
     void FBattens(FacadeCtx fc, DecorSeg s, float yTop, List<WallOpening> holes, System.Func<float, float> bottomAt = null)
     {
@@ -1590,19 +1912,67 @@ public partial class MazeCityGenerator
             float a = s.lo + i * pitch + (pitch - width) * 0.5f, b = a + width;
             cuts.Clear();
             foreach (WallOpening o in holes)
-                if (o.u0 < b + 0.04f && o.u1 > a - 0.04f) cuts.Add(o);
+                if (o.u0 < b + 0.045f && o.u1 > a - 0.045f) cuts.Add(o);
             cuts.Sort((oa, ob) => oa.y0.CompareTo(ob.y0));
             float y = bottomAt != null ? bottomAt((a + b) * 0.5f) : fc.y0;   // above a neighbour's roof: from its roof up
             if (yTop - y < 0.05f) continue;
             bool capBottom = bottomAt != null;
+            WallOpening previous = default;
+            void Plank(float top, bool capTop)
+            {
+                if (top <= y + 0.02f) return;
+                int first = fc.m.v.Count;
+                FBoxX(fc.m, FClad, s, a, b, y, top, 0f, FCladDepth, true, true, capBottom, capTop);
+                if (previous.archRise <= 0f) return;
+                // Scribe the lower end of each plank into the zinc hood.
+                // Keep the remaining height of the board and its grain fixed.
+                float half = (previous.u1 - previous.u0) * 0.5f + 0.043f;
+                float rise = previous.archRise + 0.043f;
+                float radius = (half * half + rise * rise) / (2f * rise);
+                for (int k = first; k < fc.m.v.Count; k++)
+                {
+                    Vector3 p = fc.m.v[k];
+                    if (p.y > y + 0.018f) continue;
+                    float u = (s.xFace ? p.z : p.x) - (previous.u0 + previous.u1) * 0.5f;
+                    float drop = Mathf.Min(previous.archRise,
+                        radius - Mathf.Sqrt(Mathf.Max(0f, radius * radius - u * u)));
+                    p.y -= drop;
+                    fc.m.v[k] = p;
+                    fc.m.uv[k] -= new Vector2(drop, 0f);
+                    if (fc.m.charts?[WallSide(s.normal)] is WallChart chart) fc.m.wear[k] = chart.Wear(p);
+                }
+            }
             foreach (WallOpening o in cuts)
             {
-                float yUnder = o.y0 - 0.05f, yOver = o.y1 + 0.05f;   // clear of the zinc frame round the hole
-                if (yUnder > y + 0.02f) FBoxX(fc.m, FClad, s, a, b, y, yUnder, 0f, FCladDepth, true, true, capBottom, true);
+                float yUnder = o.y0 - 0.05f, yOver = o.y1 + 0.05f;
+                Plank(yUnder, true);
+                previous = o;
+                // Rip the edge plank lengthwise beside the opening. Dropping
+                // the entire plank left exposed strips wider than the flashing.
+                float clearance = o.floor ? 0.115f : 0.045f;
+                float lo = Mathf.Max(y, yUnder), hi = Mathf.Min(yTop, yOver - o.archRise);
+                void Remainder(float l, float r)
+                {
+                    if (r - l < 0.008f || hi - lo < 0.01f) return;
+                    int first = fc.m.v.Count;
+                    FBoxX(fc.m, FClad, s, l, r, lo, hi, 0f, FCladDepth, true, true, false, false);
+                    // Use the uncut plank's grain and phase through the notch.
+                    int plank = Mathf.RoundToInt((a + b) * 2.7f);
+                    for (int k = first; k < fc.m.v.Count; k++)
+                    {
+                        Vector3 point = fc.m.v[k];
+                        float u = s.xFace ? point.z : point.x;
+                        float cross = Mathf.InverseLerp(a, b, u);
+                        fc.m.uv[k] = new Vector2(point.y + Mathf.Repeat(plank * 1.073f, 2.5f),
+                            (plank + 0.105f + cross * 0.79f) * (2.5f / 21f));
+                    }
+                }
+                Remainder(a, Mathf.Min(b, o.u0 - clearance));
+                Remainder(Mathf.Max(a, o.u1 + clearance), b);
                 y = Mathf.Max(y, yOver);
                 capBottom = true;
             }
-            if (yTop > y + 0.02f) FBoxX(fc.m, FClad, s, a, b, y, yTop, 0f, FCladDepth, true, true, capBottom, false);
+            Plank(yTop, false);
         }
     }
 
@@ -1707,6 +2077,7 @@ public partial class MazeCityGenerator
         float u0 = uc - width * 0.5f, u1 = uc + width * 0.5f;
         if (full)
         {
+            RecordOverhang(fc, s, u0, u1, yFloor - 0.15f, depth);
             if (fc.style == FStyle.Stone || fc.style == FStyle.Jugend)
             {
                 // A stepped apron and two carved consoles, all below the slab.
@@ -1769,6 +2140,7 @@ public partial class MazeCityGenerator
         pts[1] = new Vector2(uc - fw * 0.5f, dep);
         pts[2] = new Vector2(uc + fw * 0.5f, dep);
         pts[3] = new Vector2(uc + fw * 0.5f + dep, 0f);
+        RecordOverhang(fc, s, pts[0].x, pts[3].x, yBot - 0.18f, dep);
         int bayStart = m.v.Count;
         for (int i = 0; i < 3; i++)
         {
@@ -1777,40 +2149,93 @@ public partial class MazeCityGenerator
             FPoly(m, FWall, new[] { FP(s, pa.x, yBot, pa.y), FP(s, pb.x, yBot, pb.y), FP(s, pb.x, yTop, pb.y), FP(s, pa.x, yTop, pa.y) }, hint);
         }
 
-        float ov = 0.11f;
-        var q = new Vector2[4];
-        q[0] = new Vector2(pts[0].x - ov, 0f);
-        q[1] = new Vector2(pts[1].x - ov * 0.5f, pts[1].y + ov);
-        q[2] = new Vector2(pts[2].x + ov * 0.5f, pts[2].y + ov);
-        q[3] = new Vector2(pts[3].x + ov, 0f);
-        for (int plate = 0; plate < 2; plate++)
-        {
-            float yb = plate == 0 ? yTop - 0.16f : yBot - 0.18f;
-            float yt = plate == 0 ? yTop + 0.01f : yBot;
-            FPoly(m, FWall, new[] { FP(s, q[0].x, yt, q[0].y), FP(s, q[1].x, yt, q[1].y), FP(s, q[2].x, yt, q[2].y), FP(s, q[3].x, yt, q[3].y) }, Vector3.up);
-            FPoly(m, FWall, new[] { FP(s, q[0].x, yb, q[0].y), FP(s, q[1].x, yb, q[1].y), FP(s, q[2].x, yb, q[2].y), FP(s, q[3].x, yb, q[3].y) }, Vector3.down);
-            for (int i = 0; i < 3; i++)
-            {
-                Vector2 pa = q[i], pb = q[i + 1];
-                Vector3 hint = uu * (-(pb.y - pa.y)) + nn * (pb.x - pa.x);
-                FPoly(m, FWall, new[] { FP(s, pa.x, yb, pa.y), FP(s, pb.x, yb, pb.y), FP(s, pb.x, yt, pb.y), FP(s, pa.x, yt, pa.y) }, hint);
-            }
-        }
-        // Keep both seams, the fascia and the faces on the parent's UV grid.
+        // Keep the side faces and the front on the host's texture grid.
         // Sample indirect light where the parent wall would, while retaining
         // the actual plane normals for sun, reflections and cast shadows.
-        if (m.skyOffsets == null) m.skyOffsets = new List<Vector3>(m.v.Count);
-        while (m.skyOffsets.Count < bayStart) m.skyOffsets.Add(Vector3.zero);
+        m.BeginWear(bayStart);
         Vector3 anchor = FP(s, uc, yBot, 0f);
         for (int i = bayStart; i < m.v.Count; i++)
         {
             Vector3 p = m.v[i];
             float depth = Vector3.Dot(p - anchor, nn);
             if (Mathf.Abs(m.n[i].y) < 0.5f) m.uv[i] = m.WallUV(p, nn);
-            Vector3 shift = nn * (0.91f - depth) - m.n[i] * 0.91f;
-            m.skyOffsets.Add(new Vector3(-1f, shift.x, shift.z));
+            Vector3 shift = nn * (0.16f - depth) - m.n[i] * 0.16f;
+            m.wear.Add(new Vector4(-1f, shift.x, shift.z, -1f));
         }
-        return q;
+        // Project perpendicular to each facet. tan(22.5 degrees) keeps
+        // all the moulding edges mitred even where the splay changes plane.
+        Vector2[] Outline(float offset)
+        {
+            float corner = offset * 0.41421356f, end = offset * 1.41421356f;
+            return new[] { pts[0] - Vector2.right * end, pts[1] + new Vector2(-corner,offset),
+                pts[2] + new Vector2(corner,offset), pts[3] + Vector2.right * end };
+        }
+        Vector3 Point(Vector2 p, float y) => FP(s, p.x, y, p.y);
+        void Slab(float y, float offset, Vector3 normal, int material)
+        {
+            Vector2[] a = Outline(offset);
+            FPoly(m, material, new[] { Point(a[0],y), Point(a[1],y), Point(a[2],y), Point(a[3],y) }, normal);
+        }
+        void Rim(int material, float y, params Vector2[] section)
+        {
+            Vector2[] from = Outline(section[0].x);
+            for (int j = 1; j < section.Length; j++)
+            {
+                Vector2[] to = Outline(section[j].x);
+                Vector2 step = section[j] - section[j-1];
+                for (int i = 0; i < 3; i++)
+                {
+                    Vector2 tangent = (pts[i+1] - pts[i]).normalized;
+                    Vector3 outward = nn * tangent.x - uu * tangent.y;
+                    Vector3 hint = outward * step.y - Vector3.up * step.x;
+                    FPoly(m, material, new[] { Point(from[i],y + section[j-1].y), Point(from[i+1],y + section[j-1].y),
+                        Point(to[i+1],y + section[j].y), Point(to[i],y + section[j].y) }, hint);
+                }
+                from = to;
+            }
+        }
+        // The underside steps out from a recessed soffit. It sits above the
+        // belt course, leaving the complete run visible from the street.
+        Slab(yBot - 0.148f, -0.105f, Vector3.down, FTrim);
+        Rim(FTrim, yBot, new Vector2(-0.105f,-0.148f), new Vector2(-0.081f,-0.18f),
+            new Vector2(-0.045f,-0.18f), new Vector2(-0.045f,-0.154f),
+            new Vector2(0.026f,-0.092f), new Vector2(0.065f,-0.092f),
+            new Vector2(0.08f,-0.074f), new Vector2(0.08f,-0.015f), new Vector2(0f,0f));
+        for (float line = fc.y0 + groundFloorHeight + floorHeight; line < yTop - 0.2f; line += floorHeight)
+            Rim(FTrim, line, new Vector2(0,-0.075f), new Vector2(0.045f,-0.048f),
+                new Vector2(0.045f,0.023f), new Vector2(0,0.037f));
+        Rim(FTrim, yTop, new Vector2(0,-0.16f), new Vector2(0.028f,-0.14f),
+            new Vector2(0.048f,-0.089f), new Vector2(0.078f,-0.089f), new Vector2(0.078f,-0.02f));
+        Rim(FZinc, yTop, new Vector2(0.078f,-0.02f), new Vector2(0.09f,-0.02f),
+            new Vector2(0.09f,0.01f));
+        Slab(yTop + 0.01f, 0.09f, Vector3.up, FZinc);
+        return Outline(0.09f);
+    }
+
+    // The angled lights use their own local axes and the same stone as
+    // the front. Keep a complete sash when a narrow scan isn't available.
+    void FBayCasing(FMesh m, Vector3 centre, Vector3 normal, float width, float height, bool addSash, bool backingOnly = false)
+    {
+        Vector3 across = Vector3.Cross(Vector3.up, normal);
+        float hw = width * 0.5f, hh = height * 0.5f;
+        float jamb = width < 0.7f ? 0.039f : 0.052f;
+        void Part(int slot, float x, float y, float w, float h, float back, float front)
+        {
+            Vector3 p = centre + across * x + Vector3.up * y + normal * ((front + back) * 0.5f);
+            FOBox(m, slot, p, across, normal, w * 0.5f, h, (front - back) * 0.5f);
+        }
+        for (int i = -1; i <= 1; i += 2)
+            Part(FTrim, i * (hw + jamb * 0.5f), -hh, jamb, height, -0.004f, 0.054f);
+        float span = width + 2f * jamb;
+        Part(FTrim, 0, hh, span, 0.063f, -0.004f, 0.067f);
+        Part(FTrim, 0, -hh - 0.078f, span + 0.016f, 0.058f, -0.004f, 0.081f);
+        Part(FZinc, 0, -hh - 0.020f, span + 0.018f, 0.020f, -0.004f, 0.09f);
+        if (!addSash) return;
+        Part(FGlass, 0, -hh, width, height, 0.001f, 0.005f);
+        if (backingOnly) return;
+        Part(FTrim, 0, height * 0.16f, width, 0.047f, 0.006f, 0.036f);
+        if (width > 0.82f)
+            Part(FTrim, 0, -hh, 0.043f, height, 0.006f, 0.043f);
     }
 
     // The railing on the slab on top of a bay window
