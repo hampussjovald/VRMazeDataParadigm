@@ -65,11 +65,42 @@ public partial class MazeCityGenerator
 
     [Tooltip("Estimate sky visibility from the generated buildings. Off uses standard URP Lit shading.")]
     public bool streetLighting = true;
+    [Tooltip("Compare the original shade (0) with the full baked sky and wall light (1). Adjustable during play.")]
+    [Range(0f, 1f)] public float indirectLighting = 1f;
+    [Tooltip("Light returned by coloured masonry and the ground. Adjust live without regenerating the city.")]
+    [Range(0f, 2f)] public float bounceStrength = 1f;
     [Tooltip("Extra edge smoothing for desktop previews. Headsets use the pipeline's multisampling.")]
     public bool desktopSmaa = true;
 
+    public enum GlassStyle { Current = 0, SoftDaylight = 1, StreetProbe = 2, Roofline = 3, OldGlass = 4 }
+
+    [Header("Window glass")]
+    [Tooltip("Change live with Street Lighting enabled. Soft Daylight and Roofline need no reflection probes. Street Probe and Old Glass use the existing environment reflection.")]
+    public GlassStyle windowReflection = GlassStyle.StreetProbe;
+    [Tooltip("Strength of the four alternate reflections. Current always shows the original glass.")]
+    [Range(0f, 1.5f)] public float reflectionStrength = 1.5f;
+    [Tooltip("Use 256 px HDR faces when at least 4 GB of graphics memory is reported. Disable for 128 px faces. Takes effect on the next city build.")]
+    public bool highDetailReflections = true;
+
     static readonly Quaternion CitySun = Quaternion.Euler(43f, -34f, 0f);
     Texture2D streetSky, streetBounce, streetDirection;
+    Texture3D streetHorizon, streetIndirect;
+    Vector4 appliedGlass, appliedIndirect;
+    const int StreetDirections = 24;
+    const int HorizonSlices = StreetDirections / 2;
+
+    void UpdateStreetSettings()
+    {
+        if (streetSky == null) return;
+        var settings = new Vector4((int)windowReflection, reflectionStrength, 0f, 0f);
+        var indirect = new Vector4(indirectLighting, bounceStrength, 0f, 0f);
+        if ((settings == appliedGlass && indirect == appliedIndirect) || Shader.GetGlobalTexture("_CitySky") != streetSky) return;
+        Shader.SetGlobalVector("_CityGlassSettings", settings);
+        Shader.SetGlobalVector("_CityIndirectSettings", indirect);
+        appliedGlass = settings;
+        appliedIndirect = indirect;
+    }
+
     readonly Dictionary<Material, Material> streetMaterials = new Dictionary<Material, Material>();
     readonly Dictionary<Texture, (FilterMode filter, int aniso)> cityFiltering = new Dictionary<Texture, (FilterMode, int)>();
 
@@ -92,7 +123,19 @@ public partial class MazeCityGenerator
         }
         if (streetSky != null)
         {
-            if (Shader.GetGlobalTexture("_CitySky") == streetSky) Shader.SetGlobalTexture("_CitySky", null);
+            if (Shader.GetGlobalTexture("_CitySky") == streetSky)
+            {
+                Shader.SetGlobalTexture("_CitySky", null);
+                Shader.SetGlobalVector("_CityGlassSettings", Vector4.zero);
+                Shader.SetGlobalVector("_CityIndirectSettings", Vector4.zero);
+            }
+            appliedGlass = appliedIndirect = Vector4.zero;
+            if (Shader.GetGlobalTexture("_CityIndirect") == streetIndirect) Shader.SetGlobalTexture("_CityIndirect", null);
+            Destroy(streetIndirect);
+            streetIndirect = null;
+            if (Shader.GetGlobalTexture("_CityHorizon") == streetHorizon) Shader.SetGlobalTexture("_CityHorizon", null);
+            Destroy(streetHorizon);
+            streetHorizon = null;
             if (Shader.GetGlobalTexture("_CityBounce") == streetBounce) Shader.SetGlobalTexture("_CityBounce", null);
             if (Shader.GetGlobalTexture("_CityDirection") == streetDirection) Shader.SetGlobalTexture("_CityDirection", null);
             Destroy(streetDirection);
@@ -104,9 +147,26 @@ public partial class MazeCityGenerator
         }
     }
 
+    // Linear mean albedos sampled from the facade scans, before the lot's paint
+    // tint. Avoid making the full-resolution textures CPU-readable at runtime.
+    static Color WallReflectance(Material mat)
+    {
+        Color scan = new Color(0.35f, 0.33f, 0.30f);
+        if (mat == null) return scan;
+        string name = mat.name;
+        if (name.StartsWith("Facade_BrickRed")) scan = new Color(0.329f, 0.099f, 0.047f);
+        else if (name.StartsWith("Facade_BrickYellow")) scan = new Color(0.510f, 0.446f, 0.304f);
+        else if (name.StartsWith("Facade_BrickOchre")) scan = new Color(0.294f, 0.194f, 0.093f);
+        else if (name.StartsWith("Facade_PlasterCream") || name.StartsWith("Facade_PlasterOchre"))
+            scan = new Color(0.224f, 0.199f, 0.165f);
+        else if (name.StartsWith("Facade_Plaster")) scan = new Color(0.212f, 0.198f, 0.177f);
+        if (mat.HasProperty("_BaseColor")) scan *= mat.GetColor("_BaseColor").linear;
+        return new Color(Mathf.Min(0.82f, scan.r), Mathf.Min(0.82f, scan.g), Mathf.Min(0.82f, scan.b));
+    }
+
     // Trace the generated skyline once in metres. The three levels represent
     // eye height, middle floors and upper floors. Both eyes see the same field.
-    void BakeStreetSky()
+    System.Action BeginStreetSky()
     {
         float x0 = xs[0] - 3f, z0 = zs[0] - 3f;
         float spanX = xs[gw] - x0 + 3f, spanZ = zs[gd] - z0 + 3f;
@@ -114,10 +174,12 @@ public partial class MazeCityGenerator
         int h = Mathf.Clamp(Mathf.CeilToInt(spanZ * 2.5f), 32, 512);
         float sx = w / spanX, sz = h / spanZ;
         var heights = new float[w * h];
+        var reflectance = new Color[w * h];
         var contact = new float[w * h];
         foreach (var entry in wallShells)
         {
             var shell = entry.Value;
+            Color albedo = WallReflectance(shell.go.GetComponent<MeshRenderer>().sharedMaterial);
             roofInfos.TryGetValue(entry.Key, out RoofInfo roof);
             Vector3 lo = shell.center - shell.size * 0.5f, hi = lo + shell.size;
             int left = Mathf.Max(0, Mathf.FloorToInt((lo.x - x0 - 1f) * sx));
@@ -133,41 +195,90 @@ public partial class MazeCityGenerator
                     float dz = Mathf.Max(0f, Mathf.Max(lo.z - p.z, p.z - hi.z));
                     float falloff = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dz * dz));
                     contact[k] = Mathf.Max(contact[k], falloff * falloff);
-                    if (dx == 0f && dz == 0f)
-                        heights[k] = Mathf.Max(heights[k], roof == null ? hi.y : RoofHeightAt(roof, p));
+                    if (dx != 0f || dz != 0f) continue;
+                    float height = roof == null ? hi.y : RoofHeightAt(roof, p);
+                    if (height <= heights[k]) continue;
+                    heights[k] = height;
+                    reflectance[k] = albedo;
                 }
         }
 
         var sky = new Color[w * h];
         var bounce = new Color[w * h];
         var direction = new Color[w * h];
-        TraceStreetLight(w, h, sx, sz, heights, transform.InverseTransformDirection(CitySun * Vector3.back), sky, bounce, direction);
-        for (int k = 0; k < sky.Length; k++) sky[k].a = contact[k];
-
-        Texture2D Upload(string key, Color[] data)
+        int hw = (w + 1) / 2, hh = (h + 1) / 2;
+        var horizonData = new Color32[hw * hh * HorizonSlices];
+        var indirect = new Color32[3 * w * h];
+        // Once the roof heights and albedos are known, trace the skyline
+        // concurrently with the facades. Overhangs are applied only after
+        // planning all the balconies. Texture upload remains on the main thread.
+        Vector3 sun = transform.InverseTransformDirection(CitySun * Vector3.back);
+        float ratio = lookSunIntensity / Mathf.Max(0.1f, lookSkyLight);
+        void Trace() => TraceStreetLight(w, h, sx, sz, heights, sun,
+            sky, bounce, direction, horizonData, reflectance, ratio, indirect);
+#if UNITY_WEBGL && !UNITY_EDITOR
+        Trace();
+#else
+        var trace = System.Threading.Tasks.Task.Run(Trace);
+#endif
+        return () =>
         {
-            var map = new Texture2D(w, h, TextureFormat.RGBA32, false, true) {
-                name = key, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+#if !UNITY_WEBGL || UNITY_EDITOR
+            trace.GetAwaiter().GetResult();
+#endif
+            BakeStreetOverhangs(w, h, x0, z0, sx, sz, indirect);
+            for (int k = 0; k < sky.Length; k++) sky[k].a = contact[k];
+
+            Texture2D Upload(string key, Color[] data)
+            {
+                var map = new Texture2D(w, h, TextureFormat.RGBA32, false, true) {
+                    name = key, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                };
+                map.SetPixels(data);
+                map.Apply(false, true);
+                Shader.SetGlobalTexture(key, map);
+                return map;
+            }
+            streetSky = Upload("_CitySky", sky);
+            streetBounce = Upload("_CityBounce", bounce);
+            streetDirection = Upload("_CityDirection", direction);
+            // Interpolate across street position and azimuth. Only azimuth wraps.
+            streetHorizon = new Texture3D(hw, hh, HorizonSlices,
+                UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,
+                UnityEngine.Experimental.Rendering.TextureCreationFlags.None) {
+                name = "_CityHorizon", wrapModeU = TextureWrapMode.Clamp, wrapModeV = TextureWrapMode.Clamp,
+                wrapModeW = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear
             };
-            map.SetPixels(data);
-            map.Apply(false, true);
-            Shader.SetGlobalTexture(key, map);
-            return map;
-        }
-        streetSky = Upload("_CitySky", sky);
-        streetBounce = Upload("_CityBounce", bounce);
-        streetDirection = Upload("_CityDirection", direction);
-        Shader.SetGlobalVector("_CityBounds", new Vector4(x0, z0, 1f / spanX, 1f / spanZ));
-        Shader.SetGlobalMatrix("_CityWorldToLocal", transform.worldToLocalMatrix);
+            streetHorizon.SetPixelData(horizonData, 0);
+            streetHorizon.Apply(false, true);
+            Shader.SetGlobalTexture("_CityHorizon", streetHorizon);
+            Shader.SetGlobalVector("_CityHorizonScale", new Vector4(w / (2f * hw), h / (2f * hh), 0f, 0f));
+            streetIndirect = new Texture3D(w, h, 3, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,
+                UnityEngine.Experimental.Rendering.TextureCreationFlags.None) {
+                name = "_CityIndirect", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            streetIndirect.SetPixelData(indirect, 0);
+            streetIndirect.Apply(false, true);
+            Shader.SetGlobalTexture("_CityIndirect", streetIndirect);
+            UpdateStreetSettings();
+            Shader.SetGlobalVector("_CityBounds", new Vector4(x0, z0, 1f / spanX, 1f / spanZ));
+            Shader.SetGlobalMatrix("_CityWorldToLocal", transform.worldToLocalMatrix);
+        };
     }
 
-    static void TraceStreetLight(int w, int h, float sx, float sz, float[] heights, Vector3 sun, Color[] sky, Color[] bounce, Color[] direction)
+    static void TraceStreetLight(int w, int h, float sx, float sz, float[] heights, Vector3 sun,
+        Color[] sky, Color[] bounce, Color[] direction, Color32[] horizonData,
+        Color[] reflectance, float sunToSky, Color32[] indirect)
     {
         // Lowest sunlit height in each street column. A tall obstruction
         // can shade the bottom of the opposite facade while its crown is lit.
         var shade = new float[heights.Length];
         float step = 1f / Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(sun.x * sx), Mathf.Abs(sun.z * sz)));
-        for (int z = 0; z < h; z++)
+        var workers = new System.Threading.Tasks.ParallelOptions {
+            MaxDegreeOfParallelism = Mathf.Clamp(System.Environment.ProcessorCount - 1, 1, 8)
+        };
+        System.Threading.Tasks.Parallel.For(0, h, workers, z =>
+        {
             for (int x = 0; x < w; x++)
             {
                 int k = z * w + x;
@@ -182,8 +293,17 @@ public partial class MazeCityGenerator
                 }
                 shade[k] = horizon;
             }
+        });
 
-        const int directions = 24;
+        const int directions = StreetDirections;
+        // Retain every third ray's first visible facade. The low two bits
+        // describe the outward face and the other bits hold its cell + 1.
+        const int linkCount = directions / 3;
+        int cells = w * h;
+        var links = new int[cells * linkCount];
+        var firstBounce = new Color[cells * 3];
+        Color sunlight = new Color(1f, 0.944f, 0.858f) * (sunToSky / directions);
+        int hw = (w + 1) / 2, sliceSize = hw * ((h + 1) / 2);
         float[] distances = { 0.45f, 0.9f, 1.4f, 2f, 2.7f, 3.5f, 4.4f, 5.5f, 6.8f, 8.3f, 10f, 12f, 15f, 19f, 24f, 30f, 38f };
         int steps = distances.Length;
         var dx = new int[directions * steps];
@@ -205,7 +325,11 @@ public partial class MazeCityGenerator
         // wall gives the solid angle that can return warm diffuse light.
         float Elevation(float y, float d) => y / Mathf.Sqrt(d * d + y * y);
         float SkyFraction(float slope) => 1f / (1f + slope * slope);
-        for (int z = 0; z < h; z++)
+        // One worker owns both rows of each horizon texel. Keep the sum order
+        // identical within each 2x2 cell and wait for all rows before blurring.
+        System.Threading.Tasks.Parallel.For(0, (h + 1) / 2, workers, pair =>
+        {
+          for (int z = 2 * pair; z < h && z < 2 * pair + 2; z++)
             for (int x = 0; x < w; x++)
             {
                 int k = z * w + x;
@@ -246,6 +370,11 @@ public partial class MazeCityGenerator
                             if (ix != 0 && iz != 0 && heights[wall - (faceX ? ix : iz * w)] > 0f)
                                 faceX = !faceX;
                             int front = wall - (faceX ? ix : iz * w);
+                            if (i % 3 == 1 && heights[front] <= 0f)
+                            {
+                                int face = faceX ? (ix > 0 ? 0 : 1) : (iz > 0 ? 2 : 3);
+                                links[k * linkCount + i / 3] = ((wall + 1) << 2) | face;
+                            }
                             float incidence = faceX ? -ix * sun.x : -iz * sun.z;
                             float sill = Mathf.Max(0f, shade[front]);
                             float top = heights[wall];
@@ -256,7 +385,12 @@ public partial class MazeCityGenerator
                                 reflectedMid = gain * (Elevation(top - 7f, d) - Elevation(sill - 7f, d));
                                 low += reflected;
                                 mid += reflectedMid;
-                                high += gain * (Elevation(top - 14f, d) - Elevation(sill - 14f, d));
+                                float reflectedHigh = gain * (Elevation(top - 14f, d) - Elevation(sill - 14f, d));
+                                high += reflectedHigh;
+                                Color radiance = reflectance[wall] * sunlight;
+                                firstBounce[k] += radiance * reflected;
+                                firstBounce[k + cells] += radiance * reflectedMid;
+                                firstBounce[k + 2 * cells] += radiance * reflectedHigh;
                             }
                         }
                         first = Mathf.Max(first, (roof - 1f) / d);
@@ -264,10 +398,20 @@ public partial class MazeCityGenerator
                         third = Mathf.Max(third, (roof - 14f) / d);
                         if (third > 4f) break;
                     }
-                    float streetSky = SkyFraction(first), middleSky = SkyFraction(second);
+                    float streetSky = SkyFraction(first), middleSky = SkyFraction(second), upperSky = SkyFraction(third);
                     a += streetSky;
                     b += middleSky;
-                    c += SkyFraction(third);
+                    c += upperSky;
+                    // Reuse the skyline already traced at three heights. Each texel
+                    // averages two directions over 2x2 cells. Eight contributions
+                    // of up to 31 fit in a byte. Alpha counts only outdoor samples.
+                    int bin = (i / 2) * sliceSize + (z / 2) * hw + x / 2;
+                    Color32 sum = horizonData[bin];
+                    sum.r += (byte)(31f * streetSky + 0.5f);
+                    sum.g += (byte)(31f * middleSky + 0.5f);
+                    sum.b += (byte)(31f * upperSky + 0.5f);
+                    sum.a += 31;
+                    horizonData[bin] = sum;
                     // First angular moment of incident light. A jamb facing a
                     // junction gets more side light than the one facing a pier.
                     lowerLight += axes[i] * (streetSky + 1.35f * reflected);
@@ -278,6 +422,7 @@ public partial class MazeCityGenerator
                 const float scale = 2.45f / directions;
                 bounce[k] = new Color(low * scale, mid * scale, high * scale, shade[k] < 0.1f ? 1f : 0f);
             }
+        });
 
         // Blur only indirect light. Normalise by coverage so that sampling
         // just inside a reveal doesn't pull black texels from inside the house.
@@ -294,6 +439,45 @@ public partial class MazeCityGenerator
                         (tmp[k - w] + tmp[k] * 2f + tmp[k + w]) * 0.25f;
             }
         }
+        // Read only the completed first pass. A shaded wall can now return
+        // light from a sunlit neighbour without energy depending on scan order.
+        // The visible vertical extent sets each wall's share of the hemisphere.
+        var returned = new Color[cells];
+        int[] frontOffset = { -1, 1, -w, w };
+        for (int level = 0; level < 3; level++)
+        {
+            float y = level == 0 ? 1f : level == 1 ? 7f : 14f;
+            int offset = level * cells;
+            for (int k = 0; k < cells; k++)
+            {
+                if (heights[k] > 0f) continue;
+                Color value = firstBounce[offset + k];
+                float enclosure = 0f;
+                for (int j = 0; j < linkCount; j++)
+                {
+                    int link = links[k * linkCount + j];
+                    if (link == 0) continue;
+                    int wall = (link >> 2) - 1;
+                    int front = wall + frontOffset[link & 3];
+                    float xDist = (wall % w - k % w) / sx, zDist = (wall / w - k / w) / sz;
+                    float d = Mathf.Sqrt(xDist * xDist + zDist * zDist);
+                    float extent = 0.5f * (Elevation(heights[wall] - y, d) + Elevation(y, d));
+                    float fraction = extent / linkCount;
+                    enclosure += fraction * Mathf.Clamp01(1f - d / 3.5f);
+                    Color incident = firstBounce[offset + front];
+                    float skyLight = sky[front][level];
+                    incident += new Color(0.85f, 0.96f, 1.16f) * skyLight;
+                    value += reflectance[wall] * incident * fraction;
+                }
+                // RGB is diffuse return relative to ambient, A is short-range
+                // enclosure. Filter against the same outdoor coverage as the sky.
+                value.a = enclosure;
+                returned[k] = value;
+            }
+            Soften(returned);
+            System.Array.Copy(returned, 0, firstBounce, offset, cells);
+            System.Array.Clear(returned, 0, cells);
+        }
         Soften(sky);
         Soften(bounce);
         Soften(direction);
@@ -305,21 +489,31 @@ public partial class MazeCityGenerator
                 sky[k] /= weight;
                 bounce[k] /= weight;
                 direction[k] /= weight;
+                for (int level = 0; level < 3; level++)
+                {
+                    int index = k + level * cells;
+                    indirect[index] = firstBounce[index] / weight;
+                }
             }
             else sky[k] = Color.white; // exposed rooftop beyond the facade border
             direction[k] += new Color(0.5f, 0.5f, 0.5f, 0.5f);
         }
     }
 
-    void PrepareStreetLighting(Transform buildings, GameObject road)
+    void PrepareStreetLighting(Transform buildings, GameObject road, System.Action finishSky)
     {
         ReleaseStreetLighting();
         if (!lookEnabled || !realisticScale || wallShells.Count == 0) return;
         Shader shader = streetLighting && lookDaylight ? Resources.Load<Shader>("StreetDaylight") : null;
         if (shader != null && shader.isSupported)
         {
-            BakeStreetSky();
-            BakeWallContacts();
+            UnityEngine.Profiling.Profiler.BeginSample("MazeCity.BakeStreetLighting");
+            try
+            {
+                finishSky?.Invoke();
+                BakeWallContacts();
+            }
+            finally { UnityEngine.Profiling.Profiler.EndSample(); }
         }
         else if (streetLighting && lookDaylight) Debug.LogWarning("[MazeCity] Street daylight unavailable, using URP Lit.");
 
@@ -347,7 +541,7 @@ public partial class MazeCityGenerator
                     if (streetSky == null) continue;
                     copy = new Material(source) { shader = shader, name = source.name + " (street)" };
                     copy.shaderKeywords = System.Array.Empty<string>();
-                    if (source == facadeGlassMaterial || source.name == "DecorGlass") copy.EnableKeyword("CITY_GLASS");
+                    if (source == facadeGlassMaterial || source == fGlass || source.name == "DecorGlass") copy.EnableKeyword("CITY_GLASS");
                     else if (source == roadMaterial) copy.EnableKeyword("CITY_ROAD");
                     else if (source == sidewalkMaterial) copy.EnableKeyword("CITY_PAVING");
                     else if (source.name.StartsWith("Facade_Brick")) copy.EnableKeyword("CITY_BRICK");
@@ -390,7 +584,11 @@ public partial class MazeCityGenerator
 #else
         Debug.Log("[MazeCity] look: " + daylight + " (Android build: post processing and the quality level are left as they are)");
 #endif
-        if (lookDaylightRoutine != null) StopCoroutine(lookDaylightRoutine);   // (a city built again: the old loop goes)
+        if (lookDaylightRoutine != null)
+        {
+            StopCoroutine(lookDaylightRoutine);
+            EndProbeCapture();
+        }
         lookDaylightRoutine = StartCoroutine(LookDaylightLoop());   // keeps the light from the sky as set, renders the reflection probes
     }
 
@@ -407,7 +605,7 @@ public partial class MazeCityGenerator
         if (sun == null || sun.type != LightType.Directional)
         {
             sun = null;
-            foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            foreach (Light l in FindObjectsByType<Light>())
                 if (l != null && l.type == LightType.Directional && l.isActiveAndEnabled) { sun = l; break; }
         }
         string sunText = "no sun found";
@@ -469,29 +667,50 @@ public partial class MazeCityGenerator
         return (cols[0].r + cols[0].g + cols[0].b) / 3f;
     }
 
-    // Keeps the light from the sky as it was set (the Editor may work it out again from the sky picture: then it is set again),
-    // renders the reflection probes once the light is final and writes the light that is really used to the Console.
+    // Let the previous city finish unloading before capturing the new streets.
+    // The Editor can recalculate ambient light during startup, so keep restoring it after capture.
     System.Collections.IEnumerator LookDaylightLoop()
     {
+        yield return null;
+        if (lookDaylight) RenderSettings.ambientProbe = lookSkyProbe;
+        int probes = 0;
+#if !UNITY_ANDROID || UNITY_EDITOR
+        var pending = new List<ReflectionProbe>();
+        probes = BuildReflectionProbes(pending);
+        Vector3 viewer = xrOrigin != null ? xrOrigin.position : transform.TransformPoint(TilePos(StartTile.x, StartTile.y));
+        pending.Sort((a, b) => (a.transform.position - viewer).sqrMagnitude.CompareTo((b.transform.position - viewer).sqrMagnitude));
+        // Prioritise spawn and submit only one six-face capture per frame.
+        if (probes > 0)
+        {
+            ReflectionProbe.UpdateCachedState();
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += ShowProbeStreet;
+            try
+            {
+                foreach (var probe in pending)
+                {
+                    if (probe == null) continue;
+                    probe.RenderProbe();
+                    yield return null;
+                    RestoreProbeStreet();
+                    if (lookDaylight) RenderSettings.ambientProbe = lookSkyProbe;
+                }
+            }
+            finally { EndProbeCapture(); }
+        }
+#endif
         string state = "the scene's own sky light";
         if (lookDaylight)
         {
-            for (int frame = 0; frame < 90; frame++)
+            for (int frame = 1; frame < 90; frame++)
             {
-                RenderSettings.ambientProbe = lookSkyProbe;
                 yield return null;
+                RenderSettings.ambientProbe = lookSkyProbe;
             }
-            RenderSettings.ambientProbe = lookSkyProbe;
             state = "light from the sky: floor " + SkyLight(Vector3.up).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
                     + ", wall " + SkyLight(Vector3.right).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
                     + ", ceiling " + SkyLight(Vector3.down).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         }
-        yield return null;
-        int probes = 0;
-#if !UNITY_ANDROID || UNITY_EDITOR
-        probes = BuildReflectionProbes();
-#endif
-        Debug.Log("[MazeCity] daylight: " + state + ", " + probes + " reflection probe(s)");
+        Debug.Log($"[MazeCity] daylight: {state}, {probes} reflection probe(s) at {StreetProbeResolution}px, glass {windowReflection} at {reflectionStrength}");
 
         // from now on: look twice a second whether the light from the sky is still the one that was set
         float want = SkyLight(Vector3.up);
@@ -512,8 +731,78 @@ public partial class MazeCityGenerator
         }
     }
 
-    // Reflection probes in a grid over the city at eye height, each rendered once now that the city stands. Returns how many.
-    int BuildReflectionProbes()
+    // Distant streets may have had their trim and stand-in panes culled by
+    // the player camera. Restore only batched geometry for the six faces of
+    // a probe and hide it before any game, headset or overview camera draws.
+    readonly List<GameObject> probeStreet = new List<GameObject>();
+
+    void ShowProbeStreet(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
+    {
+        if (camera.cameraType != CameraType.Reflection)
+        {
+            RestoreProbeStreet();
+            return;
+        }
+        if (probeStreet.Count != 0) return;
+        Vector3 centre = camera.transform.position;
+        void Include(List<DecorGroup> parts, float radius)
+        {
+            foreach (var part in parts)
+            {
+                if (part.t == null || part.t.gameObject.activeSelf) continue;
+                float dx = centre.x - part.centre.x, dz = centre.z - part.centre.z;
+                float reach = radius + part.radius;
+                if (dx * dx + dz * dz > reach * reach) continue;
+                probeStreet.Add(part.t.gameObject);
+                part.t.gameObject.SetActive(true);
+            }
+        }
+        Include(facadeParts, 28f);
+        Include(facadeRoofParts, 36f);
+    }
+
+    void RestoreProbeStreet()
+    {
+        foreach (var go in probeStreet)
+            if (go != null) go.SetActive(false);
+        probeStreet.Clear();
+    }
+
+    void EndProbeCapture()
+    {
+        UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= ShowProbeStreet;
+        RestoreProbeStreet();
+    }
+
+    void OnDisable() => EndProbeCapture();
+
+    // Prefer a nearby junction over a dead end, without pulling the capture
+    // far from the centre of its projection box. All distances are in metres.
+    Vector3 StreetCapture(Vector3 centre)
+    {
+        Vector3 capture = centre;
+        float best = float.PositiveInfinity;
+        for (int x = 1; x < gw - 1; x++)
+            for (int z = 1; z < gd - 1; z++)
+            {
+                if (!open[x, z]) continue;
+                Vector3 street = new Vector3((xs[x] + xs[x + 1]) * 0.5f, centre.y, (zs[z] + zs[z + 1]) * 0.5f);
+                float score = (street - centre).sqrMagnitude;
+                if (score >= best) continue;
+                int exits = (open[x-1,z] ? 1 : 0) + (open[x+1,z] ? 1 : 0)
+                          + (open[x,z-1] ? 1 : 0) + (open[x,z+1] ? 1 : 0);
+                score += exits < 2 ? 64f : exits == 2 ? 16f : 0f;
+                if (score >= best) continue;
+                best = score;
+                capture = street;
+            }
+        return capture;
+    }
+
+    int StreetProbeResolution => highDetailReflections && SystemInfo.graphicsMemorySize >= 4096 ? 256 : 128;
+
+    // One static capture per district, regardless of the resolution.
+    int BuildReflectionProbes(List<ReflectionProbe> pending)
     {
         if (lookProbes != null) Destroy(lookProbes);
         if (!lookReflections || root == null || xs == null || zs == null || gw < 1 || gd < 1) return 0;
@@ -523,6 +812,8 @@ public partial class MazeCityGenerator
         int nx = Mathf.Clamp(Mathf.RoundToInt((x1 - x0) / 45f), 1, 5);
         int nz = Mathf.Clamp(Mathf.RoundToInt((z1 - z0) / 45f), 1, 5);
         float cx = (x1 - x0) / nx, cz = (z1 - z0) / nz;
+        int resolution = StreetProbeResolution;
+        float overlap = Mathf.Min(10f, 0.32f * Mathf.Min(cx, cz));
         int mask = ~((1 << 30) | (1 << 31));   // not the alley mist and not the player marker of the map (TopDownView)
         int made = 0;
         for (int i = 0; i < nx; i++)
@@ -530,37 +821,27 @@ public partial class MazeCityGenerator
             {
                 var go = new GameObject("Probe_" + i + "_" + j);
                 go.transform.SetParent(lookProbes.transform, false);
-                // Capture from a street, keeping the influence boxes on the original grid.
-                Vector3 centre = new Vector3(x0 + (i + 0.5f) * cx, sidewalkHeight + 2.5f, z0 + (j + 0.5f) * cz);
-                Vector3 capture = centre;
-                float best = float.PositiveInfinity;
-                for (int x = 1; x < gw - 1; x++)
-                    for (int z = 1; z < gd - 1; z++)
-                    {
-                        if (!open[x, z]) continue;
-                        Vector3 street = new Vector3((xs[x] + xs[x + 1]) * 0.5f, centre.y, (zs[z] + zs[z + 1]) * 0.5f);
-                        float distance = (street - centre).sqrMagnitude;
-                        if (distance >= best) continue;
-                        best = distance;
-                        capture = street;
-                    }
+                Vector3 centre = new Vector3(x0 + (i + 0.5f) * cx, sidewalkHeight + 3.25f, z0 + (j + 0.5f) * cz);
+                Vector3 capture = StreetCapture(centre);
                 go.transform.localPosition = capture;
                 var probe = go.AddComponent<ReflectionProbe>();
                 probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
                 probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting;
                 probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing;
-                probe.size = new Vector3(cx + 10f, 120f, cz + 10f);
-                probe.center = centre - capture + Vector3.up * 45f;
-                probe.blendDistance = 5f;
-                probe.boxProjection = false;
-                probe.resolution = 128;
+                // Neighbouring weights ramp over the same interval. Keep the
+                // floor and upper storeys clear of the vertical blend zones.
+                probe.size = new Vector3(cx + overlap, 60f, cz + overlap);
+                probe.center = centre - capture + Vector3.up * 14f;
+                probe.blendDistance = overlap;
+                probe.boxProjection = true;
+                probe.resolution = resolution;
                 probe.hdr = true;
                 probe.importance = 1;
                 probe.nearClipPlane = 0.3f;
                 probe.farClipPlane = 1000f;
                 probe.clearFlags = UnityEngine.Rendering.ReflectionProbeClearFlags.Skybox;
                 probe.cullingMask = mask;
-                probe.RenderProbe();
+                pending.Add(probe);
                 made++;
             }
         return made;
@@ -588,6 +869,9 @@ public partial class MazeCityGenerator
     // The quality level that was set before goes back when the city is destroyed (Play mode ends), so the project settings stay as they were.
     void OnDestroy()
     {
+        foreach (var mesh in trimmedDoors.Values)
+            if (Application.isPlaying) Destroy(mesh);
+            else DestroyImmediate(mesh);
         ReleaseStreetLighting();
         if (lookQualityBefore < 0) return;
         QualitySettings.SetQualityLevel(lookQualityBefore, true);

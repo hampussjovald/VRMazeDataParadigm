@@ -1264,8 +1264,7 @@ public partial class MazeCityGenerator
         }
     }
 
-    // Every lot is one plain box with a flat roof, in the same muted colours as the old buildings.
-    void BuildBuildings(Transform parent)
+    System.Action BuildBuildings(Transform parent)
     {
         BuildFootprint();
         BuildCourtyards();
@@ -1313,8 +1312,18 @@ public partial class MazeCityGenerator
         if (roofsEnabled) LogRoofs();
 
         PlanWallCharts();
+        System.Action finishSky = null;
+        if (Application.isPlaying && lookEnabled && lookDaylight && streetLighting && wallShells.Count > 0)
+        {
+            var shader = Resources.Load<Shader>("StreetDaylight");
+            if (shader != null && shader.isSupported) finishSky = BeginStreetSky();
+        }
+        BuildStage("shells");
         BuildDecor(lots, y0);   // windows and doors (MazeCityDecor.cs)
+        BuildStage("facades");
         ApplyWallOpenings();    // the walls get the holes the windows and doors are set into (MazeCityWalls.cs)
+        BuildStage("openings");
         BuildCourtyardFloors(parent);
+        return finishSky;
     }
 }

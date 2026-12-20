@@ -28,9 +28,12 @@ public partial class MazeCityGenerator
     Texture2D streetRelief;
     byte[] reliefPixels;
     int reliefWidth, reliefHeight;
+    readonly List<(DecorSeg face, float centre, float width, float height, float depth)> streetOverhangs =
+        new List<(DecorSeg, float, float, float, float)>();
 
     void PlanWallCharts()
     {
+        streetOverhangs.Clear();
         reliefPixels = null;
         if (!Application.isPlaying || !lookEnabled || !lookDaylight || !streetLighting || wallShells.Count == 0) return;
         var shells = new List<ShellInfo>(wallShells.Values);
@@ -123,6 +126,42 @@ public partial class MazeCityGenerator
     {
         WallContact(fc.index, s.normal, left, right, bottom, bottom + 0.12f,
             0.18f + depth * 0.55f, Mathf.Max(0.2f, depth * 2.8f), 0.19f, 0.55f);
+        // The wall chart stops at the plinth. Keep the low projecting slabs
+        // as well so their shelter can reach the pavement and adjacent trim.
+        if (reliefPixels != null && depth > 0.4f && bottom > 1f && bottom < 5.5f && right > left)
+            streetOverhangs.Add((s, (left + right) * 0.5f, right - left, bottom, depth));
+    }
+
+    void BakeStreetOverhangs(int w, int h, float x0, float z0, float sx, float sz, Color32[] indirect)
+    {
+        // Approximate the projected solid angle of the underside at the lowest
+        // probe level. The upper slices are already above these projections.
+        foreach (var slab in streetOverhangs)
+        {
+            DecorSeg face = slab.face;
+            Vector3 c = DecorPoint(face, slab.centre, slab.height) + face.normal * (slab.depth * 0.5f);
+            float dy = slab.height - 1f;
+            float radius = Mathf.Min(5f, 2f * dy + 0.5f * slab.width);
+            int left = Mathf.Max(0, Mathf.FloorToInt((c.x - radius - x0) * sx));
+            int right = Mathf.Min(w, Mathf.CeilToInt((c.x + radius - x0) * sx));
+            int bottom = Mathf.Max(0, Mathf.FloorToInt((c.z - radius - z0) * sz));
+            int top = Mathf.Min(h, Mathf.CeilToInt((c.z + radius - z0) * sz));
+            float area = slab.width * slab.depth;
+            for (int z = bottom; z < top; z++)
+                for (int x = left; x < right; x++)
+                {
+                    float dx = x0 + (x + 0.5f) / sx - c.x;
+                    float dz = z0 + (z + 0.5f) / sz - c.z;
+                    if (dx * face.normal.x + dz * face.normal.z < -0.5f * slab.depth) continue;
+                    float r2 = dx * dx + dz * dz;
+                    float d2 = r2 + dy * dy;
+                    float cover = area * dy * dy / (Mathf.PI * d2 * d2 + area * dy * dy);
+                    cover *= Mathf.Clamp01(2f - 2f * r2 / (radius * radius));
+                    int k = z * w + x;
+                    indirect[k].a += (byte)Mathf.RoundToInt((255 - indirect[k].a) * Mathf.Min(0.55f, 2f * cover));
+                }
+        }
+        streetOverhangs.Clear();
     }
 
     void BakeWallContacts()

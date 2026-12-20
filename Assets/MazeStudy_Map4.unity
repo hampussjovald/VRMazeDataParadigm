@@ -191,6 +191,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2f9dd36d901611441aeba97cfdfadf1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MazeCityGenerator
+  indirectLighting: 1
+  bounceStrength: 1
+  windowReflection: 2
+  reflectionStrength: 1.5
   width: 9
   depth: 7
   seed: 2026

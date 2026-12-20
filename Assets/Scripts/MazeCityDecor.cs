@@ -18,7 +18,7 @@ using UnityEngine;
 // They are part of the Decor group of the building and go off with it (Facade Details Enabled switches them off).
 // The models are the ones in Assets/Pruned Assets/Usable props. In the Editor they are found automatically, and
 // Assets/Editor/MazeDecorSetup.cs makes their materials (Tools > Set Up City Decor, it also runs by itself).
-// For a build, fill in Decor Windows and Decor Doors on the generator.
+// MazeDecorSetup supplies empty model lists on the build copy of the scene.
 // Which way a model faces is worked out from its mesh. If windows look inside out, tick Decor Flip Fronts.
 // How a model is held against the wall (the leaf plane just in front of it, deep frames squeezed) is in MazeDecorMount below.
 
@@ -46,14 +46,16 @@ public static class MazeDecorDefaults
 
     public static readonly Entry[] Windows =
     {
-        new Entry(W + "Interior_Mixed_Weathered_03_xivpbgidw_Mid", 1.0f, 0.35f),
         new Entry(W + "Interior_Mixed_Weathered_06_xivpdj2dw_Mid", 1.0f, 0.35f),
         new Entry(W + "Interior_Mixed_Weathered_07_xivpeiadw_Mid", 0.8f, 0.35f),
-        new Entry(W + "Interior_Mixed_Weathered_04_xivpcetdw_Mid", 0.8f, 0.35f),
-        new Entry(W + "Interior_Mixed_Weathered_02_xivofbhdw_Mid", 0.6f, 0.35f),
         new Entry(W + "Interior_Mixed_Weathered_05_xivpdbqdw_Mid", 0.5f, 0.35f),
         new Entry(W + "Arched_Mixed_Weathered_xivofg0dw_Mid", 0.5f, 0.35f),
-        new Entry(W + "Double_Mixed_Modern_xivocjrdw_Mid", 0.3f, 0.45f),
+    };
+
+    public static readonly Entry[] SquareWindows =
+    {
+        new Entry("squarewindow_type2", 1f, 0.3f),
+        new Entry("squarewindow_type3", 1f, 0.3f),
     };
 
     // The four scanned door models. Three of them are wide (2.0, 2.55 and 2.7 m with their frames): they get a bay of their own
@@ -65,6 +67,23 @@ public static class MazeDecorDefaults
         new Entry("Modular_Wooden_Door_wcusci3dw_High", 1.0f, 0.2f),
         new Entry("Modular_Wooden_Door_ugywdfqdw_High", 1.0f, 0.2f),
     };
+
+#if UNITY_EDITOR
+    public static MazeCityGenerator.DecorPiece[] Load(Entry[] entries)
+    {
+        var pieces = new List<MazeCityGenerator.DecorPiece>();
+        foreach (Entry e in entries)
+        {
+            var model = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "/" + e.file + ".fbx");
+            if (model == null) continue;
+            pieces.Add(new MazeCityGenerator.DecorPiece {
+                label = e.file, model = model, weight = e.weight,
+                material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(MaterialFolder + "/" + e.file + ".mat")
+            });
+        }
+        return pieces.ToArray();
+    }
+#endif
 }
 
 /// <summary>
@@ -729,9 +748,11 @@ public partial class MazeCityGenerator
     [Header("Decor: windows and doors (only with Realistic Scale)")]
     [Tooltip("Windows and doors on the buildings. Off = plain boxes.")]
     public bool decorEnabled = true;
-    [Tooltip("The window models. Empty = in the Editor the models of Assets/Pruned Assets/Usable props are used. Fill this in for a build.")]
+    [Tooltip("Window models. Leave empty for the default city windows.")]
     public DecorPiece[] decorWindows;
-    [Tooltip("The door models. Empty = in the Editor the models of Assets/Pruned Assets/Usable props are used. Fill this in for a build.")]
+    [Tooltip("Decorative transoms and standalone pairs. Defaults to squarewindow_type2 and squarewindow_type3. Frames inherit each building's trim.")]
+    public DecorPiece[] squareWindows;
+    [Tooltip("Door models. Leave empty for the default city doors.")]
     public DecorPiece[] decorDoors;
     [Tooltip("Share of the window places that are left blank. 0 = none: a Stockholm facade is a regular grid of windows (blank spots looked like missing windows).")]
     [Range(0f, 0.3f)] public float blankBayChance = 0f;
@@ -777,7 +798,13 @@ public partial class MazeCityGenerator
 
     sealed class DecorCtx
     {
-        public List<DecorPiece> windows, doors;
+        public readonly Queue<(FacadeCtx lot, System.Threading.Tasks.Task<System.Action> geometry)> pending =
+            new Queue<(FacadeCtx, System.Threading.Tasks.Task<System.Action>)>();
+        public readonly Stack<FMesh> buffers = new Stack<FMesh>();
+        // Shared by all lots of this generation, in the generator's local space.
+        public readonly List<Bounds> balconyStacks = new List<Bounds>();
+        public FMesh Rent() => buffers.Count == 0 ? new FMesh() : buffers.Pop().Reset();
+        public List<DecorPiece> windows, doors, squares;
         public DecorPiece arched;
         public System.Random r;
         public float y0;
@@ -823,19 +850,42 @@ public partial class MazeCityGenerator
         c.r = new System.Random(unchecked(seed * 15485863 + 4421));   // own random stream: the maze and the buildings do not change
         c.y0 = y0;
         c.decorRoot = decorRoot;
-        if (facadeDetailsEnabled) BeginFacades();
-
-        int decorErrors = 0;
-        for (int i = 0; i < lots.Count; i++)
+        if (facadeDetailsEnabled)
         {
-            try { DecorLot(lots, i, c); }
-            catch (System.Exception ex)
+            BeginFacades();
+            c.squares = PrepareDecorPieces(squareWindows, MazeDecorDefaults.SquareWindows, templates);
+        }
+
+        BuildStage("templates");
+        int decorErrors = 0;
+        void Report(int index, System.Exception ex)
+        {
+            if (++decorErrors <= 3) Debug.LogError("[MazeCity] decor of building " + (index + 1) + " failed: " + ex);
+        }
+        void CompleteLot()
+        {
+            var (lot, geometry) = c.pending.Dequeue();
+            try
             {
-                // one building that goes wrong must not stop the city: log it and go on with the next one
-                decorErrors++;
-                if (decorErrors <= 3) Debug.LogError("[MazeCity] decor of building " + (i + 1) + " failed: " + ex);
+                var installWall = geometry.GetAwaiter().GetResult();
+                installWall?.Invoke();
+                UploadFacade(lot, c);
+            }
+            catch (System.Exception ex) { Report(lot.index, ex); }
+            finally
+            {
+                c.buffers.Push(lot.collision);
+                c.buffers.Push(lot.mr);
+                c.buffers.Push(lot.m);
             }
         }
+        for (int i = 0; i < lots.Count; i++)
+        {
+            if (c.pending.Count >= 4) CompleteLot();
+            try { DecorLot(lots, i, c); }
+            catch (System.Exception ex) { Report(i, ex); }
+        }
+        while (c.pending.Count > 0) CompleteLot();
         if (decorErrors > 0) Debug.LogWarning("[MazeCity] decor failed on " + decorErrors + " buildings (the first errors are above)");
 
         if (facadeDetailsEnabled) LogFacades();
@@ -844,6 +894,17 @@ public partial class MazeCityGenerator
         Debug.Log("[MazeCity] decor: " + c.nWin + " windows and " + c.nDoor + " doors on " + decorGroups.Count + " buildings" + scaled + "\n" + decorLog);
 
         // Initial cull runs after PlacePlayer, once the camera is at its spawn.
+    }
+
+    // Older scenes can still have the divided scans assigned in the Inspector.
+    // Keep the square pairs in their dedicated transom pool as well.
+    static bool HasOwnWindowGrid(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        bool Is(string part) => name.IndexOf(part, System.StringComparison.OrdinalIgnoreCase) >= 0;
+        return Is("Interior_Mixed_Weathered_02") || Is("Interior_Mixed_Weathered_03") ||
+               Is("Interior_Mixed_Weathered_04") || Is("Double_Mixed_Modern") ||
+               Is("squarewindow_type2") || Is("squarewindow_type3");
     }
 
     // The models, measured and ready to be copied. The list in the Inspector wins; if it is empty the Editor finds the defaults.
@@ -856,24 +917,15 @@ public partial class MazeCityGenerator
                 if (g != null && g.model != null && g.weight > 0f) list.Add(g);
         }
 #if UNITY_EDITOR
-        else
-        {
-            foreach (MazeDecorDefaults.Entry e in defaults)
-            {
-                var model = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(MazeDecorDefaults.Folder + "/" + e.file + ".fbx");
-                if (model == null) continue;
-                var piece = new DecorPiece();
-                piece.label = e.file;
-                piece.model = model;
-                piece.weight = e.weight;
-                piece.material = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(MazeDecorDefaults.MaterialFolder + "/" + e.file + ".mat");
-                list.Add(piece);
-            }
-        }
+        else list.AddRange(MazeDecorDefaults.Load(defaults));
 #endif
         var ok = new List<DecorPiece>();
         foreach (DecorPiece p in list)
-            if (MeasureDecorPiece(p, templates)) ok.Add(p);
+        {
+            if (defaults == MazeDecorDefaults.Windows &&
+                (HasOwnWindowGrid(p.model.name) || HasOwnWindowGrid(p.label))) continue;
+            if (MeasureDecorPiece(p, templates, defaults == MazeDecorDefaults.SquareWindows)) ok.Add(p);
+        }
         return ok;
     }
 
@@ -899,10 +951,73 @@ public partial class MazeCityGenerator
     }
 #endif
 
+    // Both resolutions of this scan have one connected mesh. The pale row
+    // of teeth starts above the wooden rail at 3.40 m on the 3.575 m scan.
+    // Trim once before measuring so the generated lintel meets the new head.
+    readonly Dictionary<Mesh, Mesh> trimmedDoors = new Dictionary<Mesh, Mesh>();
+
+    static Mesh TrimDoorHead(Mesh source, Matrix4x4 toModel)
+    {
+        var pos = source.vertices;
+        var normals = source.normals;
+        var uv = source.uv;
+        var triangles = source.triangles;
+        float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+        var heights = new float[pos.Length];
+        for (int i = 0; i < pos.Length; i++)
+        {
+            heights[i] = toModel.MultiplyPoint3x4(pos[i]).y;
+            bottom = Mathf.Min(bottom, heights[i]);
+            top = Mathf.Max(top, heights[i]);
+        }
+        float cut = Mathf.Lerp(bottom, top, 0.95f);
+        var vertices = new List<Vector3>(pos.Length);
+        var shading = new List<Vector3>(pos.Length);
+        var coords = new List<Vector2>(pos.Length);
+        var indices = new List<int>(triangles.Length);
+        var remap = new int[pos.Length];
+        int Add(int a, int b, float t)
+        {
+            vertices.Add(Vector3.Lerp(pos[a], pos[b], t));
+            shading.Add(Vector3.Lerp(normals[a], normals[b], t).normalized);
+            coords.Add(Vector2.Lerp(uv[a], uv[b], t));
+            return vertices.Count - 1;
+        }
+        // Clip crossing triangles at the rail instead of losing thin strips
+        // along the silhouette. The cut surface sits inside the stone reveal.
+        var poly = new int[4];
+        for (int i = 0; i < triangles.Length; i += 3)
+        {
+            int n = 0;
+            for (int j = 0; j < 3; j++)
+            {
+                int a = triangles[i + j], b = triangles[i + (j + 1) % 3];
+                if (heights[a] <= cut)
+                {
+                    if (remap[a] == 0) remap[a] = Add(a, a, 0f) + 1;
+                    poly[n++] = remap[a] - 1;
+                }
+                if ((heights[a] - cut) * (heights[b] - cut) < 0f)
+                    poly[n++] = Add(a, b, (cut - heights[a]) / (heights[b] - heights[a]));
+            }
+            for (int k = 2; k < n; k++)
+            {
+                indices.Add(poly[0]); indices.Add(poly[k - 1]); indices.Add(poly[k]);
+            }
+        }
+        var mesh = new Mesh { name = source.name + "_wood", indexFormat = source.indexFormat };
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(shading);
+        mesh.SetUVs(0, coords);
+        mesh.SetTriangles(indices, 0);
+        mesh.RecalculateTangents();
+        return mesh;
+    }
+
     // Measures a model: its size, which side is the front and where to hold it (see MazeDecorMount). The model that was used
     // for measuring becomes the hidden original that all copies are made from (without colliders, with shadows, with the right
     // material).
-    bool MeasureDecorPiece(DecorPiece p, Transform templates)
+    bool MeasureDecorPiece(DecorPiece p, Transform templates, bool square)
     {
         if (p == null || p.model == null) return false;
         if (string.IsNullOrEmpty(p.label)) p.label = p.model.name;
@@ -911,6 +1026,21 @@ public partial class MazeCityGenerator
         probe.name = "T_" + p.label;
         probe.transform.position = Vector3.zero;
         probe.transform.rotation = Quaternion.identity;
+        if (p.model.name.Contains("wcusci3dw") || p.label.Contains("wcusci3dw"))
+        {
+            foreach (var filter in probe.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Mesh source = filter.sharedMesh;
+                if (source == null || !source.isReadable || source.subMeshCount != 1 ||
+                    !source.name.StartsWith("wcusci3dw_LOD0_")) continue;
+                if (!trimmedDoors.TryGetValue(source, out Mesh trimmed))
+                {
+                    trimmed = TrimDoorHead(source, filter.transform.localToWorldMatrix);
+                    trimmedDoors.Add(source, trimmed);
+                }
+                filter.sharedMesh = trimmed;
+            }
+        }
 
         MazeDecorMount.Result m;
         if (!MazeDecorMount.Measure(probe, p.flipFront != decorFlipFronts, out m))
@@ -943,6 +1073,19 @@ public partial class MazeCityGenerator
         foreach (Renderer rend in probe.GetComponentsInChildren<Renderer>(true))
         {
             rend.shadowCastingMode = decorShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (square)
+            {
+                // The two halves do not always have the same slots. Keep
+                // the original meshes and bind the glass by material name.
+                Material[] slots = rend.sharedMaterials;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    bool pane = slots[i] != null && slots[i].name.StartsWith("Glass", System.StringComparison.OrdinalIgnoreCase);
+                    slots[i] = pane ? HoleGlassMaterial() : fTrim[0];
+                }
+                rend.sharedMaterials = slots;
+                continue;
+            }
             if (p.material == null)
             {
 #if UNITY_EDITOR
@@ -953,6 +1096,18 @@ public partial class MazeCityGenerator
             var mats = new Material[Mathf.Max(1, rend.sharedMaterials.Length)];
             for (int i = 0; i < mats.Length; i++) mats[i] = p.material;
             rend.sharedMaterials = mats;
+        }
+        if (square)
+        {
+            // These are complete paired lights, not scans of one aperture.
+            // Keep the centre gap, original depth and both frame meshes.
+            p.attach = m.bounds.center;
+            p.scale = Vector3.one;
+            p.mountOut = 0f;
+            p.depthIsX = m.depthIsX;
+            probe.transform.SetParent(templates, false);
+            p.template = probe;
+            return true;
         }
         MazeDecorMount.SplitGlass(probe);   // window glass: its own dark glass material (Editor only)
         float rise;
@@ -1089,16 +1244,26 @@ public partial class MazeCityGenerator
         return true;
     }
 
-    void PlaceDecor(DecorPiece p, Transform group, Vector3 point, Vector3 normal, bool onFloor)
+    void PlaceDecor(DecorPiece p, Transform group, Vector3 point, Vector3 normal, bool onFloor, Material frameTrim = null)
     {
         float yaw = Vector3.SignedAngle(p.frontAxis, normal, Vector3.up);
         Quaternion rot = Quaternion.AngleAxis(yaw, Vector3.up);
         Vector3 attach = Vector3.Scale(p.attach, p.scale);
         if (onFloor) attach.y = p.bounds.min.y * p.scale.y;
+        placementTimer.Start();
         GameObject go = Instantiate(p.template, group);
         go.transform.localPosition = point + normal * p.mountOut - rot * attach;   // the leaf plane stands a little in front of the wall
         go.transform.localRotation = rot;
         go.transform.localScale = p.scale;
+        placementTimer.Stop();
+        if (frameTrim == null || frameTrim == fTrim[0]) return;
+        foreach (Renderer renderer in go.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] slots = renderer.sharedMaterials;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] == fTrim[0]) slots[i] = frameTrim;
+            renderer.sharedMaterials = slots;
+        }
     }
 
     // Where the frame of a piece ends up when it is placed like PlaceDecor does (generator space)
@@ -1161,21 +1326,29 @@ public partial class MazeCityGenerator
     }
 
     // How much a window or door model is scaled: to the height it should have (target, 0 = its own size), but never wider than
-    // maxWidth or higher than maxHeight. 0 = it does not fit even at the smallest scale. Entrances allow a larger reduction than windows.
+    // maxWidth or higher than maxHeight. Reject entrances that only fit by shrinking the doorway below human scale.
     float FitScale(DecorPiece p, float target, float maxWidth, float maxHeight, bool entrance)
     {
         if (p == null || p.width <= 0f || p.height <= 0f) return 0f;
         float k = 1f;
-        // Portal scans include very tall surrounds. Fit the entire scan, keeping its aspect ratio.
         float minimum = entrance ? 0.48f : DecorScaleMin;
         if (decorScaleToFit && target > 0f)
         {
+            if (entrance)
+            {
+                // Measure the usable frame separately from the scan bounds.
+                // The fanlight and surround contribute nothing to headroom.
+                float frameHeight = p.frame.height > 0f ? p.frame.height : p.height;
+                float minHeight = Mathf.Min(target, 2.35f);
+                minimum = Mathf.Max(minimum, minHeight / frameHeight);
+                if (minimum > DecorScaleMax) return 0f;
+            }
             k = Mathf.Clamp(target / p.height, minimum, DecorScaleMax);
         }
         if (p.width * k > maxWidth) k = maxWidth / p.width;
         if (p.height * k > maxHeight) k = maxHeight / p.height;
         float lowest = decorScaleToFit ? minimum : 1f;
-        return k >= lowest - 0.001f ? k : 0f;
+        return k >= (entrance ? lowest : lowest - 0.001f) ? k : 0f;
     }
 
     // Like PickPiece, but every model is scaled first (FitScale): it comes out at the right size, and one that is a little too
@@ -1198,14 +1371,14 @@ public partial class MazeCityGenerator
             roll -= list[i].weight;
             if (roll <= 0f) break;
         }
-        return last == null ? null : ScaledPiece(last, lastK);
+        return last == null ? null : ScaledPiece(last, lastK, entrance);
     }
 
     // A copy of a window or door model that is k times as wide and as high (its depth stays). Everything measured on it (size,
     // frame, arch) is scaled with it, so the hole in the wall, the sill and the surround fit the bigger or smaller piece.
-    static DecorPiece ScaledPiece(DecorPiece p, float k)
+    static DecorPiece ScaledPiece(DecorPiece p, float k, bool exact = false)
     {
-        if (p == null || k <= 0f || Mathf.Abs(k - 1f) < 0.005f) return p;
+        if (p == null || k <= 0f || k == 1f || (!exact && Mathf.Abs(k - 1f) < 0.005f)) return p;
         var s = new DecorPiece();
         s.label = p.label;
         s.model = p.model;
@@ -1301,6 +1474,19 @@ public partial class MazeCityGenerator
         FacadeCtx fc = facadeDetailsEnabled ? FacadeBegin(lots, index, c, segs) : null;
 
         int floors = Mathf.Max(1, a.storeys);
+        // A single decorative storey per selected house. Keep the choice
+        // independent of door, balcony and blank-bay placement.
+        DecorPiece square = null;
+        bool standalone = false;
+        if (fc != null && wallRecesses && c.squares.Count > 0)
+        {
+            var accents = new System.Random(unchecked(seed * 397 ^ index * 73856093));
+            double roll = accents.NextDouble();
+            // Keep the sage timber elevations full-height, including sheds.
+            standalone = fc.style != FStyle.Modern && (fc.plain || (floors > 1 && roll >= 0.38 && roll < 0.58));
+            if ((!fc.plain && roll < 0.38) || standalone)
+                square = c.squares[accents.Next(c.squares.Count)];
+        }
         for (int si = 0; si < segs.Count; si++)
         {
             DecorSeg s = segs[si];
@@ -1324,26 +1510,42 @@ public partial class MazeCityGenerator
             // doors: one per house. A door wider than its bay (the big portal doors) is only put in a bay that has a bay on both
             // sides, and only as wide as leaves room for the ground floor windows next to it.
             DecorPiece door1 = null, door2 = null;
+            float doorShift = 0f;
             int bay1 = -1, bay2 = -1;
             bool doorWall = si == streetSeg || si == courtSeg;
             if (doorWall)
             {
-                float narrow = Mathf.Min(bw - 0.68f, 1.9f);
+                float narrow = Mathf.Min((count == 1 ? s.hi - s.lo : bw) - 0.68f, 1.9f);
                 float side = main == null ? 0.3f : (pairs && main.width < 1.05f ? main.width + 0.06f : main.width * 0.5f);
                 float wide = count >= 3 ? Mathf.Min(1.95f, 2f * (bw - side - 0.55f)) : 0f;
                 float doorMaxH = Mathf.Min(groundFloorHeight - 0.55f, decorDoorHeight + 0.08f);
                 door1 = PickFitted(c.doors, decorDoorHeight, Mathf.Max(narrow, wide), doorMaxH, true, r);
-                if (door1 == null) door1 = PickFitted(c.doors, decorDoorHeight, 1.9f, doorMaxH, true, r);
+                // On a tight row use the spare margin at an end bay. Move
+                // only the entrance, reserving 30 cm for the corner trim.
+                bool endBay = door1 == null && count > 1;
+                if (endBay)
+                    door1 = PickFitted(c.doors, decorDoorHeight,
+                        Mathf.Min(1.9f, bw - 0.68f + DecorMargin - 0.30f), doorMaxH, true, r);
                 if (door1 != null)
                 {
-                    bool bigDoor = door1.width > bw - 0.68f && count >= 3;
-                    bay1 = bigDoor ? 1 + r.Next(count - 2) : r.Next(count);
+                    if (endBay)
+                    {
+                        bay1 = r.Next(2) == 0 ? 0 : count - 1;
+                        doorShift = (bay1 == 0 ? -0.5f : 0.5f) * Mathf.Max(0f, door1.width - narrow);
+                    }
+                    else
+                    {
+                        bool bigDoor = door1.width > narrow && count >= 3;
+                        bay1 = bigDoor ? 1 + r.Next(count - 2) : r.Next(count);
+                    }
                 }
             }
             if (fc != null)
             {
                 FacadePlan(fc, sp, count, start, bw, bay1, doorWall);
-                if (sp.shopA >= 0 && (door1 == null || door1.height > 2.75f)) { sp.shopA = -1; sp.shopB = -1; }   // a tall portal door: no shop
+                // The shop pilasters require a centred entrance within the bay.
+                if (sp.shopA >= 0 && (door1 == null || door1.height > 2.75f || doorShift != 0f))
+                    sp.shopA = sp.shopB = -1;
                 if (balconyDoor == null) sp.balcony = null;   // no door that fits: no balconies (a balcony needs a door)
             }
 
@@ -1354,12 +1556,14 @@ public partial class MazeCityGenerator
                 if (door != null)
                 {
                     // the door is set into the wall; an arched portal gets a hole up to the top of its arch (the fan light)
-                    Vector3 doorPoint = DecorPoint(s, u, c.y0);
+                    Vector3 doorPoint = DecorPoint(s, u + doorShift, c.y0);
                     bool shopDoor = sp != null && sp.shopA >= 0;
                     bool arch = fc != null && !shopDoor && FPortalArch(fc, door);
                     float reveal = shopDoor ? ShopReveal : DoorReveal(fc);
                     Bounds df = DecorFrameBounds(door, doorPoint, s.normal, true);
                     float holeW = (s.xFace ? df.size.z : df.size.x) - 2f * OpeningInset;
+                    // Keep the 26 cm arch stones below the belt course.
+                    if (arch && df.max.y - c.y0 + holeW * 0.5f + 0.48f > groundFloorHeight) arch = false;
                     float extra = arch ? 0.02f + holeW * 0.5f : 0f;
                     bool doorIn = PlaceInWall(index, s, door, doorPoint, df, reveal, sp != null ? sp.dg0 : 0f, true, true, extra, Group());
                     c.nDoor++;
@@ -1374,11 +1578,21 @@ public partial class MazeCityGenerator
 
                 if (main != null)
                 {
+                    // Resolve the entire stack before choosing doors. A rejected
+                    // projection becomes ordinary windows, never a drop to the street.
+                    bool planned = sp?.balcony != null && sp.balcony[bay];
+                    BalconyFit fit = default;
+                    if (planned)
+                    {
+                        var frame = DecorFrameBounds(balconyDoor, DecorPoint(s, u, 0), s.normal, true);
+                        fit = ReserveBalcony(c, fc, sp, s, frame);
+                    }
                     for (int f = 0; f < floors; f++)
                     {
                         if (f == 0 && door != null) continue;
-                        bool balconyHere = sp != null && sp.balcony != null && sp.balcony[bay] && f >= sp.balconyFrom && f <= sp.balconyTo;
-                        if (!balconyHere && r.NextDouble() < blankBayChance) continue;
+                        bool inStack = planned && f >= sp.balconyFrom && f <= sp.balconyTo;
+                        bool balconyHere = inStack && fit.width > 0;
+                        if (!inStack && r.NextDouble() < blankBayChance) continue;
                         if (sp != null && FacadeBayTaken(sp, bay, f)) continue;   // a bay window or a shopfront is here
 
                         float floorBase = f == 0 ? c.y0 : c.y0 + groundFloorHeight + (f - 1) * floorHeight;
@@ -1392,35 +1606,54 @@ public partial class MazeCityGenerator
                             Bounds bf = DecorFrameBounds(balconyDoor, pd, s.normal, true);
                             bool inD = PlaceInWall(index, s, balconyDoor, pd, bf, rd, dgd, true, false, 0f, Group());
                             c.nDoor++;
-                            if (fc != null) FacadeWindow(fc, sp, s, bay, bf, balconyDoor, f, dgd, inD ? rd : 0f, floorBase, true);
+                            FacadeWindow(fc, sp, s, bf, balconyDoor, f, dgd, inD ? rd : 0f, floorBase, fit);
                             continue;
                         }
                         DecorPiece wp = (f == 0 && archedHere != null) ? archedHere : main;
+                        if (square != null && !balconyHere &&
+                            (standalone ? f == floors - 1 : !s.court && !wp.arched &&
+                             f == (floors > 1 && (archedHere != null || sp.shopA >= 0 || count == 1) ? 1 : 0)) &&
+                            TrySquareWindow(fc, sp, s, bay, u, square, f, floorBase, floorH, Group(), standalone))
+                        {
+                            c.nWin++;
+                            continue;
+                        }
                         float sill = Mathf.Clamp(floorH - 0.45f - wp.height, 0.25f, f == 0 ? 1.1f : 0.9f);
                         float yc = floorBase + sill + wp.height * 0.5f;
 
                         bool pair = pairs && !wp.arched && wp.width < 1.05f && bw - 0.5f >= 2f * wp.width + 0.12f;
-                        float off = pair ? wp.width * 0.5f + 0.06f : 0f;
+                        // Keep a strip of the house wall between the lights,
+                        // except where the grey ground-floor facing would fill it.
+                        bool trimPost = pair && f == 0 && sp != null && sp.baseOn;
+                        float off = pair ? wp.width * 0.5f + (trimPost ? 0.015f : 0.06f) : 0f;
                         float dgw = sp == null ? 0f : (f == 0 ? sp.dg0 : sp.dgUp);   // the face of the wall here (stone base, battens)
                         float reveal = WindowReveal(fc);
                         // set into the wall (a hole with a reveal); where it does not fit it stands on the wall as before
                         Vector3 pa = DecorPoint(s, u - off, yc);
                         Bounds span = DecorFrameBounds(wp, pa, s.normal, false);
+                        Vector3 pb = DecorPoint(s, u + off, yc);
+                        Bounds fb = pair ? DecorFrameBounds(wp, pb, s.normal, false) : default;
+                        float post = 0f;
+                        if (trimPost)
+                        {
+                            float gap = s.xFace ? fb.min.z - span.max.z : fb.min.x - span.max.x;
+                            post = Mathf.Max(SashRail, gap + SashRail);
+                            span.Encapsulate(fb);
+                        }
                         bool allIn = PlaceInWall(index, s, wp, pa, span, reveal, dgw, false, false, 0f, Group());
                         bool sash = !wp.arched && wp.label != null && wp.label.Contains("Interior_Mixed") && reveal >= 0.09f;
-                        if (fc != null) FStandIn(fc, s, span, allIn ? -reveal : dgw, allIn, allIn && sash);
-                        c.nWin++;
-                        if (pair)
+                        if (fc != null) FStandIn(fc, s, span, allIn ? -reveal : dgw, allIn, allIn && sash, centrePost: post);
+                        if (trimPost)
+                            PlaceDecor(wp, Group(), pb + s.normal * (allIn ? -reveal : dgw), s.normal, false);
+                        else if (pair)
                         {
-                            Vector3 pb = DecorPoint(s, u + off, yc);
-                            Bounds fb = DecorFrameBounds(wp, pb, s.normal, false);
                             bool inB = PlaceInWall(index, s, wp, pb, fb, reveal, dgw, false, false, 0f, Group());
                             if (fc != null) FStandIn(fc, s, fb, inB ? -reveal : dgw, inB, inB && sash);
-                            c.nWin++;
                             span.Encapsulate(fb);
-                            allIn = allIn && inB;
+                            allIn &= inB;
                         }
-                        if (fc != null) FacadeWindow(fc, sp, s, bay, span, wp, f, dgw, allIn ? reveal : 0f, floorBase, false);
+                        c.nWin += pair ? 2 : 1;
+                        if (fc != null) FacadeWindow(fc, sp, s, span, wp, f, dgw, allIn ? reveal : 0f, floorBase);
                     }
                 }
 
@@ -1434,7 +1667,22 @@ public partial class MazeCityGenerator
         {
             FinishExposedWalls(fc, lots, spans, pitch, lotWindow, c);
             if (segs.Count > 0) FacadeEnd(fc, c, Group());
-            else FacadeBuildMesh(fc, fc.m, c.decorRoot, "Facade_" + (index + 1));
+            // Planning, deterministic random choices and contact maps stay on
+            // the main thread. The worker now owns this lot's geometry buffers.
+            wallShells.TryGetValue(index, out var shell);
+            wallOpenings.TryGetValue(index, out var openings);
+            bool lined = shell != null && shell.lining != null;
+            System.Action GenerateGeometry()
+            {
+                foreach (var draw in fc.details) draw();
+                return shell != null ? PrepareWall(shell, openings, lined) : null;
+            }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            var work = System.Threading.Tasks.Task.FromResult(GenerateGeometry());
+#else
+            var work = System.Threading.Tasks.Task.Run(GenerateGeometry);
+#endif
+            c.pending.Enqueue((fc, work));
         }
     }
 
@@ -1448,6 +1696,7 @@ public partial class MazeCityGenerator
 
     void LateUpdate()
     {
+        UpdateStreetSettings();
         if (!decorEnabled || !realisticScale || Time.unscaledTime < nextDecorCheck) return;
         nextDecorCheck = Time.unscaledTime + 0.15f;
         if (!decorChecked && decorGroups.Count == 0) RecoverDecorGroups();

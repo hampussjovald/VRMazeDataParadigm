@@ -179,6 +179,8 @@ public partial class MazeCityGenerator : MonoBehaviour
 
     void Awake()
     {
+        if (Application.isPlaying && !TryGetComponent<TopDownView>(out _))
+            gameObject.AddComponent<TopDownView>();
         if (generateOnAwake) Generate();
     }
 
@@ -193,9 +195,23 @@ public partial class MazeCityGenerator : MonoBehaviour
         Generate();
     }
 
+    readonly System.Diagnostics.Stopwatch buildTimer = new System.Diagnostics.Stopwatch();
+    readonly System.Diagnostics.Stopwatch tangentTimer = new System.Diagnostics.Stopwatch();
+    readonly System.Diagnostics.Stopwatch placementTimer = new System.Diagnostics.Stopwatch();
+    readonly StringBuilder buildStats = new StringBuilder();
+    void BuildStage(string stage)
+    {
+        buildStats.Append(stage).Append(' ').Append(buildTimer.ElapsedMilliseconds).Append("ms  ");
+        buildTimer.Restart();
+    }
+
     [ContextMenu("Generate")]
     public void Generate()
     {
+        buildStats.Clear();
+        tangentTimer.Reset();
+        placementTimer.Reset();
+        buildTimer.Restart();
         ApplyStudyMap();
         rng = new System.Random(seed);
         gw = width * 2 + 1;
@@ -210,9 +226,13 @@ public partial class MazeCityGenerator : MonoBehaviour
         PickLandmarks();
         PickCollectibleTiles();
         ComputeOptimalRoute();
+        BuildStage("layout");
         BuildCity();
         PlacePlayer();
         ApplyLook();   // tone mapping, colour grade, quality level (MazeCityLook.cs); only in Play mode
+        BuildStage("camera");
+        Debug.Log("[MazeCity] build stages: " + buildStats + " (includes tangent generation " +
+            tangentTimer.ElapsedMilliseconds + "ms, models " + placementTimer.ElapsedMilliseconds + "ms)");
         Debug.Log($"[MazeCity] map {map}, seed {seed}, {width}x{depth}: shortest route {ShortestPathMetres:F0} m, " +
                   $"route via {collectibleTiles.Count} collectible(s) about {OptimalRouteMetres:F0} m" + (OptimalRouteExact ? "" : " (approximate order)"));
     }
@@ -664,7 +684,8 @@ public partial class MazeCityGenerator : MonoBehaviour
                 }
             }
 
-        if (realisticScale) BuildBuildings(buildings);
+        BuildStage("street");
+        System.Action finishSky = realisticScale ? BuildBuildings(buildings) : null;
         if (buildKerbs && kerbMaterial != null) BuildJunctionKerbs(buildings);
 
         CreateCollectibles();
@@ -674,9 +695,12 @@ public partial class MazeCityGenerator : MonoBehaviour
         CreateBoundaryWalls();
         BuildAlleyDetails();   // dark wet alleys: floor, lamps, clutter, steam
 
-        if (Application.isPlaying) PrepareStreetLighting(buildings, road);
+        BuildStage("junctions");
+        if (Application.isPlaying) PrepareStreetLighting(buildings, road, finishSky);
+        BuildStage("lighting");
         if (Application.isPlaying)
             StaticBatchingUtility.Combine(buildings.gameObject); // fewer draw calls, important on standalone VR
+        BuildStage("batch");
     }
 
     void CreateBlock(int x, int z, Transform parent, ref int landmarkIndex)
@@ -834,6 +858,7 @@ public partial class MazeCityGenerator : MonoBehaviour
     // =====================================================================
 
     // Grid vertex (vx, vz) is the corner shared by tiles (vx-1..vx, vz-1..vz); it sits at (xs[vx], zs[vz]).
+    const int KerbArcSteps = 24;
     int OpenAroundVertex(int vx, int vz)
     {
         int c = 0;
@@ -941,7 +966,7 @@ public partial class MazeCityGenerator : MonoBehaviour
 
                 var pts = new List<Vector3>();
                 var acr = new List<Vector3>();
-                const int N = 12;
+                const int N = KerbArcSteps;
                 for (int i = 0; i <= N; i++)
                 {
                     float a = (a0 + da * i / N) * Mathf.Deg2Rad;
@@ -970,7 +995,7 @@ public partial class MazeCityGenerator : MonoBehaviour
         float ar = r + k;                     // the kerb covers radius r .. r + k; the pavement starts behind it
         Vector2 C = new Vector2(r, r);
         float da = Mathf.DeltaAngle(-90f, 180f);
-        const int N = 12;
+        const int N = KerbArcSteps;
         for (int i = 1; i <= N; i++)
         {
             float a = (-90f + da * i / N) * Mathf.Deg2Rad;
@@ -1009,18 +1034,23 @@ public partial class MazeCityGenerator : MonoBehaviour
         AddP(0f, yt - R, -1f, 0f, yt - R - yb);
         float vAcc = yt - R - yb;
         float pwPrev = 0f, pyPrev = yt - R;
-        for (int j = 1; j <= 3; j++)
+        const int roundSteps = 8;
+        for (int j = 1; j <= roundSteps; j++)
         {
-            float th = (180f - 30f * j) * Mathf.Deg2Rad;
+            float th = (180f - 90f * j / roundSteps) * Mathf.Deg2Rad;
             float w = R + R * Mathf.Cos(th), y = yt - R + R * Mathf.Sin(th);
             vAcc += Mathf.Sqrt((w - pwPrev) * (w - pwPrev) + (y - pyPrev) * (y - pyPrev));
             pwPrev = w; pyPrev = y;
             AddP(w, y, Mathf.Cos(th), Mathf.Sin(th), vAcc);
         }
-        vAcc += k - pwPrev;
-        AddP(k, yt, 0f, 1f, vAcc);
+        // A small eased arris against the paving leaves a fine bedding line.
+        float heel = Mathf.Min(0.006f, k * 0.1f);
+        vAcc += k - heel - pwPrev;
+        AddP(k - heel, yt, 0f, 1f, vAcc);
+        AddP(k - heel * 0.29f, yt - heel * 0.29f, 0.707f, 0.707f, vAcc + heel * 0.76f);
+        AddP(k, yt - heel, 1f, 0f, vAcc + heel * 1.53f);
         int mA = pw.Count;                                  // points of strip A
-        AddP(k, yt, 1f, 0f, vAcc);                          // strip B, the back face
+        AddP(k, yt - heel, 1f, 0f, vAcc + heel * 1.53f);
         AddP(k, yb, 1f, 0f, vAcc + (yt - yb));
         int m = pw.Count;
 
@@ -1138,6 +1168,49 @@ public partial class MazeCityGenerator : MonoBehaviour
         }
         if (verts.Count == 0) return null;
 
+        // Granite channel stones. The centre drains slightly lower than the
+        // street lip. Rolled edges bed into the asphalt on both straight and
+        // curved runs. Keep the existing paving, granite and road materials.
+        int setts = Mathf.Max(1, Mathf.RoundToInt(total / 0.34f));
+        float gutter = np > 2 ? Mathf.Min(0.18f, total * 0.32f) : 0.18f;
+        var cuts = new List<float>(np + 4);
+        for (int i = 0; i < setts; i++)
+        {
+            float start = i * total / setts + 0.0025f;
+            float stop = (i + 1) * total / setts - 0.0025f;
+            float high = 0.011f + 0.0015f * Mathf.Sin(i * 5.32f + pts[0].x + pts[0].z);
+            cuts.Clear();
+            cuts.Add(start); cuts.Add(start + 0.008f);
+            for (int j = 1; j < np - 1; j++)
+                if (cum[j] > start + 0.009f && cum[j] < stop - 0.009f) cuts.Add(cum[j]);
+            cuts.Add(stop - 0.008f); cuts.Add(stop);
+            foreach (float s in cuts)
+            {
+                Sample(s, out Vector3 p, out Vector3 across);
+                float end = s == start ? -1f : s == stop ? 1f : 0f;
+                Vector3 tangent = (pts[np-1] - pts[0]).normalized;
+                tangent = (tangent - across * Vector3.Dot(across, tangent)).normalized;
+                int first = verts.Count;
+                void Bed(float w, float y, float slope)
+                {
+                    verts.Add(p - across * w + Vector3.up * (y - Mathf.Abs(end) * 0.013f));
+                    norms.Add((Vector3.up + across * slope + tangent * end).normalized);
+                    uvs.Add(new Vector2(s / metres, (w + 0.51f) / metres));
+                }
+                Bed(0f, -0.003f, 1f);
+                Bed(0.009f, high - 0.002f, 0.16f);
+                Bed(gutter * 0.38f, high - 0.005f, 0);
+                Bed(gutter - 0.012f, high, -0.08f);
+                Bed(gutter, -0.003f, -1f);
+                if (s == start) continue;
+                for (int j = first; j < first + 4; j++)
+                {
+                    Tri(j - 5, j, j + 1, Vector3.up);
+                    Tri(j - 5, j + 1, j - 4, Vector3.up);
+                }
+            }
+        }
+
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
         var mesh = new Mesh { name = name };
@@ -1149,7 +1222,24 @@ public partial class MazeCityGenerator : MonoBehaviour
         mesh.RecalculateTangents();
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         go.AddComponent<MeshRenderer>().sharedMaterial = kerbMaterial;
-        go.AddComponent<MeshCollider>().sharedMesh = mesh;
+        // A smooth continuous step for the player, with no catches in the beds.
+        verts.Clear(); tris.Clear();
+        for (int i = 0; i < np; i++)
+        {
+            int j = verts.Count;
+            verts.Add(pts[i] + Vector3.up * yb);
+            verts.Add(pts[i] + Vector3.up * yt);
+            verts.Add(pts[i] + Vector3.up * yt + acr[i] * k);
+            if (i == 0) continue;
+            Tri(j - 3, j, j + 1, -acr[i]);
+            Tri(j - 3, j + 1, j - 2, -acr[i]);
+            Tri(j - 2, j + 1, j + 2, Vector3.up);
+            Tri(j - 2, j + 2, j - 1, Vector3.up);
+        }
+        var step = new Mesh { name = name + "_Step" };
+        step.SetVertices(verts);
+        step.SetTriangles(tris, 0);
+        go.AddComponent<MeshCollider>().sharedMesh = step;
         return go;
     }
 
@@ -1173,7 +1263,7 @@ public partial class MazeCityGenerator : MonoBehaviour
             float a0 = Mathf.Atan2(tin.y - C.y, tin.x - C.x) * Mathf.Rad2Deg;
             float a1 = Mathf.Atan2(tout.y - C.y, tout.x - C.x) * Mathf.Rad2Deg;
             float da = Mathf.DeltaAngle(a0, a1);
-            const int N = 10;
+            const int N = KerbArcSteps;
             for (int i = 0; i <= N; i++)
             {
                 float a = (a0 + da * i / N) * Mathf.Deg2Rad;
@@ -1481,6 +1571,14 @@ public partial class MazeCityGenerator : MonoBehaviour
 
     public bool InGrid(int x, int z) => open != null && x >= 0 && z >= 0 && x < gw && z < gd;
     public bool IsOpen(int x, int z) => InGrid(x, z) && open[x, z];
+    internal Transform CityRoot => root;
+    internal Bounds MapTileBounds(int x, int z)
+    {
+        var b = new Bounds(transform.TransformPoint(TilePos(x, z)), Vector3.zero);
+        for (int i = 0; i < 4; i++)
+            b.Encapsulate(transform.TransformPoint(xs[x + (i & 1)], 0f, zs[z + (i >> 1)]));
+        return b;
+    }
     /// <summary>True for cells outside the outline of the city (nothing is built there).</summary>
     public bool IsVoid(int x, int z) => InGrid(x, z) && voidCell != null && voidCell[x, z];
 

@@ -71,10 +71,17 @@ public class GazeDebugMarker : MonoBehaviour
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
         marker = go.transform;
+        go.SetActive(false);
     }
 
     void Update()
     {
+        if (spectator != null) spectator.enabled = DesktopTestController.DebugActive;
+        if (!DesktopTestController.DebugActive)
+        {
+            if (marker != null && marker.gameObject.activeSelf) marker.gameObject.SetActive(false);
+            return;
+        }
         var kb = Keyboard.current;
         if (kb != null && kb[toggleKey].wasPressedThisFrame) showMarker = !showMarker;
 
@@ -85,6 +92,7 @@ public class GazeDebugMarker : MonoBehaviour
 
     void LateUpdate()
     {
+        if (!DesktopTestController.DebugActive) return;
         if (logger == null || hmd == null || marker == null) return;
 
         bool eye = logger.GetGazeRay(out Vector3 origin, out Vector3 dir);
@@ -148,7 +156,8 @@ public class GazeDebugMarker : MonoBehaviour
 
     void OnGUI()
     {
-        if (!showStatusText) return;
+        if (!DesktopTestController.DebugActive) return;
+        if (!showStatusText || TopDownView.FullMapOpen) return;
         if (style == null)
         {
             style = new GUIStyle(GUI.skin.box)
@@ -173,6 +182,10 @@ public class GazeDebugMarker : MonoBehaviour
             $"Looking at: {lookingAt}{dist}\n" +
             $"<size=13>{toggleKey} = show/hide dot   |   head still + move eyes: the dot should move</size>";
 
-        GUI.Box(new Rect(10, 10, 720, 112), text, style);
+        var saved = GUI.matrix;
+        float scale = Mathf.Min(1f, Screen.width / 1100f);
+        GUIUtility.ScaleAroundPivot(new Vector2(scale, scale), Vector2.zero);
+        GUI.Box(new Rect(10, 44, 720, 112), text, style);
+        GUI.matrix = saved;
     }
 }

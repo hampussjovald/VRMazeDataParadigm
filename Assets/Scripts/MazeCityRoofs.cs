@@ -139,7 +139,7 @@ public partial class MazeCityGenerator
     }
 
     // Is another building leaning against this end of the building (end = -1 or +1 along the ridge)?
-    bool RoofEndCovered(List<Lot> lots, int index, bool alongX, int end)
+    bool RoofEndCovered(List<Lot> lots, int index, bool alongX, int end, int minStoreys = 0)
     {
         Lot a = lots[index];
         float plane = alongX ? (end > 0 ? a.xb : a.xa) : (end > 0 ? a.zb : a.za);
@@ -149,6 +149,7 @@ public partial class MazeCityGenerator
         {
             if (j == index) continue;
             Lot b = lots[j];
+            if (b.storeys < minStoreys) continue;
             float face = alongX ? (end > 0 ? b.xa : b.xb) : (end > 0 ? b.za : b.zb);
             if (Mathf.Abs(face - plane) > 0.05f) continue;
             float o0 = Mathf.Max(lo, alongX ? b.za : b.xa);
@@ -164,7 +165,7 @@ public partial class MazeCityGenerator
     {
         if (poly.Length < 3) return;
         Vector3 nrm = Vector3.Cross(poly[1] - poly[0], poly[2] - poly[0]);
-        if (nrm.sqrMagnitude < 1e-8f) return;
+        if (nrm.sqrMagnitude < 1e-10f) return;
         nrm.Normalize();
         if (Vector3.Dot(nrm, outHint) < 0f)
         {
@@ -200,6 +201,27 @@ public partial class MazeCityGenerator
     }
 
     // The roof of one building. yb = height of the top of its box (the eave line). building = the box made by CreateBox.
+    // Moulded bargeboard. The rolled edge, shadow line, cove and bottom bead
+    // are a single section shared by both slopes and their exposed end grain.
+    static readonly Vector2[] VergeSection = {
+        new Vector2(0,0), new Vector2(0.137f,0.025f), new Vector2(0.147f,0.023f),
+        new Vector2(0.155f,0.017f), new Vector2(0.158f,0.009f), new Vector2(0.158f,0),
+        new Vector2(0.158f,-0.024f), new Vector2(0.155f,-0.031f), new Vector2(0.147f,-0.035f),
+        new Vector2(0.137f,-0.035f), new Vector2(0.137f,-0.044f), new Vector2(0.13f,-0.045f),
+        new Vector2(0.12f,-0.049f), new Vector2(0.112f,-0.057f), new Vector2(0.108f,-0.069f),
+        new Vector2(0.108f,-0.121f), new Vector2(0.114f,-0.13f), new Vector2(0.123f,-0.134f),
+        new Vector2(0.128f,-0.142f), new Vector2(0.128f,-0.153f), new Vector2(0.124f,-0.161f),
+        new Vector2(0.115f,-0.165f), new Vector2(0f,-0.165f)
+    };
+
+    // At a party wall the metal folds back onto the slope. Leave a small
+    // seam between the two houses even when their pitches match exactly.
+    static readonly Vector2[] PartyVergeSection = {
+        new Vector2(-0.082f, 0f), new Vector2(-0.068f, 0.016f),
+        new Vector2(-0.024f, 0.030f), new Vector2(-0.014f, 0.032f),
+        new Vector2(-0.003f, 0.032f), new Vector2(-0.003f, 0f)
+    };
+
     void BuildRoof(List<Lot> lots, int index, GameObject building, string id, Material wallMat, float yb, AOICategory cat, Vector2Int tile)
     {
         Lot a = lots[index];
@@ -281,6 +303,7 @@ public partial class MazeCityGenerator
         }
 
         float ridgeHalf = 0f;   // half the length of the ridge line (chimneys stand on it)
+        bool parapet = false;
         switch (kind)
         {
             case RoofKind.Gable:
@@ -344,7 +367,7 @@ public partial class MazeCityGenerator
             default:
             {
                 float pt = 0.25f, ph = parapetHeight;
-                bool parapet = ph > 0.05f && W > 2f * pt + 0.4f && L > 2f * pt + 0.4f;
+                parapet = ph > 0.05f && W > 2f * pt + 0.4f && L > 2f * pt + 0.4f;
                 float inset = parapet ? pt : 0f;
                 float yd = yb + 0.02f;
                 RoofQuad(RD(0, 1, 0), RP(-hl + inset, yd, -hw + inset), RP(hl - inset, yd, -hw + inset), RP(hl - inset, yd, hw - inset), RP(-hl + inset, yd, hw - inset));
@@ -375,12 +398,21 @@ public partial class MazeCityGenerator
             }
         }
 
+        // A shorter neighbour leaves the roof edge exposed. A party wall
+        // or a diagonal contact at eave height stops the projecting returns.
+        bool detailed = decorEnabled && facadeDetailsEnabled;
+        bool gableEnds = detailed && kind != RoofKind.Flat && kind != RoofKind.Hip;
+        bool leftParty = gableEnds && RoofEndCovered(lots, index, alongX, -1, a.storeys);
+        bool rightParty = gableEnds && RoofEndCovered(lots, index, alongX, 1, a.storeys);
+        bool PartyEnd(int end) => end < 0 ? leftParty : rightParty;
+
         // Keep the edge continuous even above a blind wall with no facade
         // details. Flat roofs use the same folded edge over the parapet.
-        if (decorEnabled && facadeDetailsEnabled)
+        if (detailed)
         {
+            int joined = JoinedCorners(lots, index, a.storeys);
             bool flat = kind == RoofKind.Flat;
-            bool coping = flat && parapetHeight > 0.05f && W > 0.9f && L > 0.9f;
+            bool coping = parapet;
             bool wrapEnds = flat || kind == RoofKind.Hip;
             float height = yb + (coping ? parapetHeight : flat ? 0.02f : 0f);
             float inside = coping ? -0.275f : 0f;
@@ -390,10 +422,20 @@ public partial class MazeCityGenerator
             for (int side = -1; side <= 1; side += 2)
             {
                 bool high = kind == RoofKind.Mono && side == (highPlus ? 1 : -1);
+                bool Stop(int end)
+                {
+                    // Same corner order as the wall shell, regardless of ridge direction.
+                    bool runsX = (axis == 0) == alongX;
+                    int x = runsX ? end : side, z = runsX ? side : end;
+                    int bit = z > 0 ? (x > 0 ? 1 : 2) : (x > 0 ? 8 : 4);
+                    return (joined & bit) != 0 || (!wrapEnds && PartyEnd(end));
+                }
+                bool stopLeft = Stop(-1), stopRight = Stop(1);
                 Vector3 Edge(int end, float depth, float lift)
                 {
                     float y = height + (high ? riseMono : 0f) + lift;
                     float extension = wrapEnds ? depth : 0.158f;
+                    if (end < 0 ? stopLeft : stopRight) extension = Mathf.Min(extension, 0f);
                     return axis == 0 ? RP(end * (hl + extension), y, side * (hw + depth))
                                      : RP(side * (hl + depth), y, end * (hw + extension));
                 }
@@ -405,27 +447,53 @@ public partial class MazeCityGenerator
                 // The eave apron covers the full width of the verge. Fold
                 // the projecting edge back under itself to make a drip hem.
                 float nose = outside - 0.022f;
-                Strip(inside,0.072f,nose,0.054f,Vector3.up);
-                Strip(nose,0.054f,outside,0.040f,normal + Vector3.up);
-                Strip(outside,0.040f,outside,0.012f,normal);
-                Strip(outside,0.012f,nose,0.012f,Vector3.down);
-                Strip(nose,0.012f,inside,0f,Vector3.down);
+                // Preserve the inner mitre on parapet coping, then square
+                // off only the portion outside the footprint at a stop.
+                float cut = stopLeft || stopRight ? 0f : inside;
+                float cutTop = Mathf.Lerp(0.072f, 0.054f, (cut - inside) / (nose - inside));
+                float cutBottom = Mathf.Lerp(0f, 0.012f, (cut - inside) / (nose - inside));
+                if (inside < cut)
+                {
+                    Strip(inside,0.072f,cut,cutTop,Vector3.up);
+                    Strip(cut,cutBottom,inside,0f,Vector3.down);
+                }
+                Strip(cut,cutTop,nose,0.054f,Vector3.up);
+                // Roll the projecting edge back onto the underside. Cap the
+                // rounded end from this same profile so no daylight shows through.
+                Vector2[] hem = {
+                    new Vector2(nose,0.054f), new Vector2(outside - 0.01f,0.052f),
+                    new Vector2(outside - 0.003f,0.047f), new Vector2(outside,0.039f),
+                    new Vector2(outside,0.021f), new Vector2(outside - 0.003f,0.015f),
+                    new Vector2(outside - 0.01f,0.012f), new Vector2(nose,0.012f)
+                };
+                for (int j = 1; j < hem.Length; j++)
+                {
+                    Vector2 from = hem[j - 1], to = hem[j];
+                    Strip(from.x, from.y, to.x, to.y, Vector3.up * (to.x - from.x) + normal * (from.y - to.y));
+                }
+                Strip(nose,0.012f,cut,cutBottom,Vector3.down);
                 Strip(inside,0f,inside,0.072f,-normal);
-                if (!wrapEnds)
-                    for (int end = -1; end <= 1; end += 2)
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    if (wrapEnds && !Stop(end)) continue;
+                    Vector3 face = axis == 0 ? RD(end,0,0) : RD(0,0,end);
+                    RoofQuad(face, Edge(end,cut,cutBottom), Edge(end,nose,0.012f),
+                             Edge(end,nose,0.054f), Edge(end,cut,cutTop));
+                    for (int j = 1; j < hem.Length; j++)
                     {
-                        Vector3 face = RD(end,0,0);
-                        RoofQuad(face, Edge(end,inside,0f), Edge(end,nose,0.012f),
-                                 Edge(end,nose,0.054f), Edge(end,inside,0.072f));
-                        RoofQuad(face, Edge(end,nose,0.012f), Edge(end,outside,0.012f),
-                                 Edge(end,outside,0.040f), Edge(end,nose,0.054f));
+                        Vector2 from = hem[j - 1], to = hem[j];
+                        RoofTri(face, Edge(end,nose,0.032f), Edge(end,from.x,from.y), Edge(end,to.x,to.y));
                     }
+                }
             }
         }
 
+        // Keep the walkable planes and eave returns in physics. Tiny laps,
+        // standing seams and ridge beads would snag a moving capsule.
+        int structureEnd = m.roofTris.Count;
         // Use the existing roof submesh for folded sheet seams and the exposed
         // lower lips of overlapping tile courses. No extra renderers or colliders.
-        if (facadeDetailsEnabled && decorEnabled && kind != RoofKind.Flat)
+        if (detailed && kind != RoofKind.Flat)
         {
             string finish = runtimeRoofMats[matIndex].name;
             bool sheet = finish.IndexOf("Sheet", System.StringComparison.OrdinalIgnoreCase) >= 0;
@@ -437,33 +505,30 @@ public partial class MazeCityGenerator
             {
                 for (int end = -1; end <= 1; end += 2)
                 {
+                    Vector2[] section = PartyEnd(end) ? PartyVergeSection : VergeSection;
                     Vector3 P(float outwards, float lift, bool high) =>
                         RP(end * (hl + outwards), (high ? highY : lowY) + lift, high ? highT : lowT);
                     Vector3 outward = RD(end, 0, 0);
                     Vector3 run = RD(0, 0, Mathf.Sign(highT - lowT));
-                    void Fold(float x, float y, float nextX, float nextY, Vector3 facing)
+                    for (int j = 1; j < section.Length; j++)
                     {
-                        RoofQuad(facing, P(x,y,false), P(nextX,nextY,false), P(nextX,nextY,true), P(x,y,true));
+                        Vector2 a = section[j-1], b = section[j];
+                        Vector3 facing = Vector3.up * (b.x - a.x) + outward * (a.y - b.y);
+                        RoofQuad(facing, P(a.x,a.y,false), P(b.x,b.y,false), P(b.x,b.y,true), P(a.x,a.y,true));
+                        void Close(bool high)
+                        {
+                            Vector3 face = high ? run : -run;
+                            if (b.y >= 0f)
+                            {
+                                if (j > 1) RoofTri(face, P(section[0].x,0,high), P(a.x,a.y,high), P(b.x,b.y,high));
+                                return;
+                            }
+                            if (a.y == b.y) return;
+                            RoofQuad(face, P(0,a.y,high), P(a.x,a.y,high), P(b.x,b.y,high), P(0,b.y,high));
+                        }
+                        if (foot) Close(false);
+                        if (crest) Close(true);
                     }
-                    Fold(0, 0, 0.145f, 0.025f, Vector3.up);
-                    Fold(0.145f, 0.025f, 0.158f, 0.009f, outward + Vector3.up);
-                    Fold(0.158f, 0.009f, 0.158f, -0.035f, outward);
-                    Fold(0.158f, -0.035f, 0.108f, -0.035f, Vector3.down);
-                    Fold(0.108f, -0.035f, 0.108f, -0.132f, outward);
-                    Fold(0.108f, -0.132f, 0.125f, -0.145f, outward + Vector3.up);
-                    Fold(0.125f, -0.145f, 0.125f, -0.165f, outward);
-                    Fold(0.125f, -0.165f, 0, -0.165f, Vector3.down);
-                    void Close(bool high)
-                    {
-                        Vector3 face = high ? run : -run;
-                        // Below the eave cap the folded trim returns around the corner.
-                        RoofQuad(face, P(0,0,high), P(0.158f,0,high), P(0.158f,-0.035f,high), P(0,-0.035f,high));
-                        RoofQuad(face, P(0,-0.035f,high), P(0.108f,-0.035f,high), P(0.108f,-0.132f,high), P(0,-0.132f,high));
-                        RoofQuad(face, P(0,-0.132f,high), P(0.108f,-0.132f,high), P(0.125f,-0.145f,high), P(0,-0.145f,high));
-                        RoofQuad(face, P(0,-0.145f,high), P(0.125f,-0.145f,high), P(0.125f,-0.165f,high), P(0,-0.165f,high));
-                    }
-                    if (foot) Close(false);
-                    if (crest) Close(true);
                 }
             }
 
@@ -534,8 +599,9 @@ public partial class MazeCityGenerator
                     // Carry the cap past the bargeboards and turn its end
                     // down over the joint between the two sloping fascias.
                     bool gable = kind != RoofKind.Hip;
-                    float reach = ridgeHalf + (gable ? 0.18f : 0f);
-                    int segments = clay ? 7 : 2;
+                    float start = -ridgeHalf - (gable && !leftParty ? 0.18f : 0f);
+                    float finishAt = ridgeHalf + (gable && !rightParty ? 0.18f : 0f);
+                    int segments = clay ? 14 : 6;
                     Vector3 Cap(float s, int k)
                     {
                         float t = (float)k / segments;
@@ -546,10 +612,20 @@ public partial class MazeCityGenerator
                     for (int k = 0; k < segments; k++)
                     {
                         Vector3 upSlope = RD(0, 1, side);
-                        RoofQuad(upSlope, Cap(-reach, k), Cap(reach, k), Cap(reach, k + 1), Cap(-reach, k + 1));
+                        RoofQuad(upSlope, Cap(start, k), Cap(finishAt, k), Cap(finishAt, k + 1), Cap(start, k + 1));
+                        // Overlapping ceramic sleeves wrap both halves of the ridge.
+                        int pieces = clay ? Mathf.Max(1, Mathf.RoundToInt((finishAt - start) / 0.52f)) : 1;
+                        for (int joint = 1; joint < pieces; joint++)
+                        {
+                            float s = Mathf.Lerp(start, finishAt, joint / (float)pieces);
+                            Vector3 lip = Vector3.up * 0.013f;
+                            Vector3 first = Cap(s,k) + lip, second = Cap(s,k+1) + lip;
+                            RoofQuad(upSlope, Cap(s - 0.046f,k), first, second, Cap(s - 0.046f,k+1));
+                            RoofQuad(RD(1,0,0), first, Cap(s + 0.007f,k), Cap(s + 0.007f,k+1), second);
+                        }
                         for (int end = -1; end <= 1; end += 2)
                         {
-                            float e = end * reach;
+                            float e = end < 0 ? start : finishAt;
                             Vector3 face = RD(end, 0, 0);
                             Vector3 hub = RP(e, crown - (gable ? 0.083f : 0f), 0);
                             RoofTri(face, hub, Cap(e, k), Cap(e, k + 1));
@@ -574,6 +650,7 @@ public partial class MazeCityGenerator
             }
         }
 
+        int chimneyStart = m.roofTris.Count;
         // chimneys stand on the ridge, their foot is buried in the roof
         if ((kind == RoofKind.Gable || kind == RoofKind.Hip || kind == RoofKind.Mansard) && roofRng.NextDouble() < chimneyChance)
         {
@@ -672,7 +749,23 @@ public partial class MazeCityGenerator
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var mr = go.AddComponent<MeshRenderer>();
         mr.sharedMaterials = hasWall ? new[] { roofMat, wallMat } : new[] { roofMat };
-        go.AddComponent<MeshCollider>().sharedMesh = mesh;
+        Mesh collision = mesh;
+        if (chimneyStart > structureEnd)
+        {
+            m.roofTris.RemoveRange(structureEnd, chimneyStart - structureEnd);
+            m.roofTris.AddRange(m.wallTris);
+            // Compact the referenced corners as well as the index buffer.
+            var structural = new List<Vector3>(m.roofTris.Count);
+            for (int i = 0; i < m.roofTris.Count; i++)
+            {
+                structural.Add(m.v[m.roofTris[i]]);
+                m.roofTris[i] = i;
+            }
+            collision = new Mesh { name = "RoofHull_" + id };
+            collision.SetVertices(structural);
+            collision.SetTriangles(m.roofTris, 0);
+        }
+        go.AddComponent<MeshCollider>().sharedMesh = collision;
         go.isStatic = true;
     }
 }

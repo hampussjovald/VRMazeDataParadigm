@@ -3,6 +3,29 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
+// AssetDatabase is unavailable in a player. Resolve the same default models
+// on the temporary build scene without writing overrides to the source scene.
+sealed class MazeDecorBuildDefaults : UnityEditor.Build.IProcessSceneWithReport
+{
+    public int callbackOrder => 0;
+
+    public void OnProcessScene(UnityEngine.SceneManagement.Scene scene, UnityEditor.Build.Reporting.BuildReport report)
+    {
+        if (report == null) return;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        foreach (MazeCityGenerator city in root.GetComponentsInChildren<MazeCityGenerator>(true))
+        {
+            if (!city.decorEnabled) continue;
+            if (city.decorWindows == null || city.decorWindows.Length == 0)
+                city.decorWindows = MazeDecorDefaults.Load(MazeDecorDefaults.Windows);
+            if (city.decorDoors == null || city.decorDoors.Length == 0)
+                city.decorDoors = MazeDecorDefaults.Load(MazeDecorDefaults.Doors);
+            if (city.facadeDetailsEnabled && (city.squareWindows == null || city.squareWindows.Length == 0))
+                city.squareWindows = MazeDecorDefaults.Load(MazeDecorDefaults.SquareWindows);
+        }
+    }
+}
+
 /// <summary>
 /// Tools > Set Up City Decor
 /// Makes the materials for the models in "Assets/Pruned Assets/Usable props" (URP Lit, from the textures that sit next to

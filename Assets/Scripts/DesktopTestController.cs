@@ -9,11 +9,14 @@ using UnityEngine.XR;
 /// Put it on the XR Origin (XR Rig). With Mode = Auto it waits a moment after Play starts,
 /// checks whether a headset is actually rendering, and switches itself off if one is.
 ///
-/// Movement is direct, as in the first version: full speed the moment a key goes down,
-/// and a stop the moment it is released. No acceleration, no sliding.
+/// Normal study movement starts and stops immediately. Debug mode adds ground
+/// acceleration, jumping and controlled air strafing.
 ///
 /// Controls:
 ///   WASD / arrow keys = walk, mouse = look, Esc = free the cursor, click = capture it again.
+///   O + P             = toggle debug mode, required for all controls below
+///   Space             = jump (hold to auto-bhop)
+///   Comma / M         = toggle minimap / full map. Uncollected coins show through walls.
 ///   Left Shift        = slow walk (hold)
 ///   C or Left Ctrl    = crouch (hold)
 ///   Right mouse or Z  = zoom (hold), scroll wheel while zooming = more / less zoom
@@ -42,7 +45,9 @@ public class DesktopTestController : MonoBehaviour
     /// <summary>True when desktop controls are in use (no headset).</summary>
     public static bool DesktopActive { get; private set; }
 
-    [Header("Test aids: slow walk, crouch, zoom, no-clip")]
+    public static bool DebugActive { get; private set; }
+
+    [Header("O + P debug controls")]
     [Tooltip("Master switch. Turn OFF for real participants.")]
     public bool allowDebugControls = true;
     [Tooltip("Speed multiplier while holding Left Shift (CS: 130 / 250).")]
@@ -68,6 +73,11 @@ public class DesktopTestController : MonoBehaviour
     public float noClipSpeed = 6f;
     public float noClipFastMultiplier = 3f;
 
+    [Header("Debug movement (metres and seconds)")]
+    [Min(0.1f)] public float debugRunSpeed = 6.1f;
+    [Min(0.1f)] public float debugGravity = 20f;
+    [Min(0)] public float jumpSpeed = 7.1f;
+
     const float StandHeight = 1.8f;
 
     CharacterController cc;
@@ -75,17 +85,43 @@ public class DesktopTestController : MonoBehaviour
     float baseFov;
     float crouchT; // 0 = standing, 1 = fully crouched
     bool noClip;
+    Vector3 clearPosition, momentum;
+    static readonly List<XRDisplaySubsystem> displays = new List<XRDisplaySubsystem>();
     GUIStyle hintStyle;
+    InputAction debugChord;
+    bool chordHeld;
 
     public bool NoClipActive => noClip;
     bool active;
+
+    void OnEnable()
+    {
+        // Evaluate both keys at the instant either changes. A short overlapping
+        // chord may start and finish between two rendered frames.
+        debugChord = new InputAction("Debug chord", InputActionType.PassThrough);
+        debugChord.AddBinding("<Keyboard>/o");
+        debugChord.AddBinding("<Keyboard>/p");
+        debugChord.performed += OnChordChanged;
+        debugChord.Enable();
+    }
+
+    void OnChordChanged(InputAction.CallbackContext context)
+    {
+        var keyboard = (Keyboard)context.control.device;
+        bool both = keyboard.oKey.isPressed && keyboard.pKey.isPressed;
+        if (both && !chordHeld && allowDebugControls)
+        {
+            DebugActive = !DebugActive;
+            Debug.Log("DesktopTestController: debug controls " + (DebugActive ? "ON" : "OFF"));
+        }
+        chordHeld = both;
+    }
 
     /// <summary>
     /// True if an XR headset is actually rendering. More reliable with OpenXR than XRSettings.isDeviceActive.
     /// </summary>
     public static bool IsHeadsetRunning()
     {
-        var displays = new List<XRDisplaySubsystem>();
         SubsystemManager.GetSubsystems(displays);
         foreach (var d in displays)
             if (d.running) return true;
@@ -94,8 +130,8 @@ public class DesktopTestController : MonoBehaviour
 
     IEnumerator Start()
     {
-        DesktopActive = false;
-        if (mode == Mode.NeverDesktop) { enabled = false; yield break; }
+        DesktopActive = DebugActive = false;
+        if (mode == Mode.NeverDesktop) yield break;
 
         if (mode == Mode.Auto)
         {
@@ -106,9 +142,10 @@ public class DesktopTestController : MonoBehaviour
                 if (IsHeadsetRunning())
                 {
                     Debug.Log("DesktopTestController: headset detected, using VR controls.");
-                    enabled = false;
                     yield break;
                 }
+                // No XR provider to wait for on a desktop-only run.
+                if (displays.Count == 0 && !XRSettings.enabled) break;
                 waited += Time.unscaledDeltaTime;
                 yield return null;
             }
@@ -156,8 +193,15 @@ public class DesktopTestController : MonoBehaviour
 
     void Update()
     {
-        if (!active) return;
         var kb = Keyboard.current;
+        if (!allowDebugControls) DebugActive = false;
+        if (!active) return;
+        bool debug = DebugActive;
+        if (!debug)
+        {
+            if (noClip) SetNoClip(false);
+            momentum = Vector3.zero;
+        }
         var mouse = Mouse.current;
         if (kb == null || mouse == null) return;
         float dt = Time.deltaTime;
@@ -166,10 +210,8 @@ public class DesktopTestController : MonoBehaviour
         if (mouse.leftButton.wasPressedThisFrame) LockCursor(true);
 
         bool locked = Cursor.lockState == CursorLockMode.Locked;
-        bool debug = allowDebugControls;
 
         // ---- no-clip toggle ----
-        if (!debug && noClip) SetNoClip(false); // switched off in the inspector while playing
         if (debug && locked && kb.nKey.wasPressedThisFrame) SetNoClip(!noClip);
 
         // ---- zoom ----
@@ -190,7 +232,7 @@ public class DesktopTestController : MonoBehaviour
         {
             Vector2 d = mouse.delta.ReadValue() * mouseSensitivity * fovScale;
             yaw += d.x;
-            pitch = Mathf.Clamp(pitch - d.y, -80f, 80f);
+            pitch = Mathf.Clamp(pitch - d.y, -90f, 90f);
         }
         transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
@@ -204,18 +246,73 @@ public class DesktopTestController : MonoBehaviour
         }
 
         // ---- crouch ----
+        bool grounded = cc.isGrounded && verticalVelocity <= 0f;
         bool wantCrouch = debug && (kb.cKey.isPressed || kb.leftCtrlKey.isPressed);
         if (!wantCrouch && crouchT > 0f && !CanStand()) wantCrouch = true; // low ceiling: stay down
         crouchT = Mathf.MoveTowards(crouchT, wantCrouch ? 1f : 0f, dt / Mathf.Max(0.01f, crouchTransitionTime));
         ApplyCrouchShape();
 
-        // ---- movement: direct, full speed at once and a stop at once ----
-        float maxSpeed = walkSpeed * Mathf.Lerp(1f, crouchSpeedFactor, crouchT);
-        if (debug && kb.leftShiftKey.isPressed) maxSpeed *= slowWalkFactor;
-        Vector3 move = Vector3.ClampMagnitude(transform.right * x + transform.forward * z, 1f) * maxSpeed;
+        Vector3 wish = Vector3.ClampMagnitude(transform.right * x + transform.forward * z, 1f);
+        float speedScale = Mathf.Lerp(1f, crouchSpeedFactor, crouchT);
+        if (!debug)
+        {
+            verticalVelocity = grounded ? -1f : verticalVelocity + Physics.gravity.y * dt;
+            MoveCapsule(wish * (walkSpeed * speedScale), dt);
+            return;
+        }
 
-        verticalVelocity = cc.isGrounded ? -1f : verticalVelocity + Physics.gravity.y * dt;
-        cc.Move((move + Vector3.up * verticalVelocity) * dt);
+        bool jump = locked && (kb.spaceKey.isPressed || kb.spaceKey.wasPressedThisFrame);
+        if (kb.leftShiftKey.isPressed) speedScale *= slowWalkFactor;
+        // Bound each movement step so jumping and air strafing stay consistent.
+        int steps = Mathf.Max(1, Mathf.CeilToInt(dt * 100f));
+        float step = dt / steps;
+        for (int i = 0; i < steps; i++)
+        {
+            // Catch landings between substeps before ground friction slows the next hop.
+            bool takeoff = grounded && jump;
+            if (takeoff) verticalVelocity = jumpSpeed;
+            else if (grounded) verticalVelocity = -1f;
+            bool onGround = grounded && !takeoff;
+            momentum = Accelerate(momentum, wish, debugRunSpeed, speedScale, onGround, step);
+            bool airborne = !onGround;
+            if (airborne) verticalVelocity -= debugGravity * step * 0.5f;
+            MoveCapsule(momentum, step);
+            grounded = cc.isGrounded && verticalVelocity <= 0f;
+            if (airborne && !grounded) verticalVelocity -= debugGravity * step * 0.5f;
+        }
+    }
+
+    // Only the component along the requested direction limits acceleration.
+    // In the air this permits turning into a strafe while preserving speed
+    // perpendicular to it.
+    static Vector3 Accelerate(Vector3 velocity, Vector3 wish, float speed, float scale, bool grounded, float dt)
+    {
+        if (grounded)
+        {
+            float loss = Mathf.Max(2.5f, velocity.magnitude) * 4.5f * dt;
+            velocity = Vector3.MoveTowards(velocity, Vector3.zero, loss);
+        }
+        if (wish.sqrMagnitude < 0.0001f) return velocity;
+        float limit = grounded ? speed * scale : 0.76f;
+        float room = limit - Vector3.Dot(velocity, wish);
+        if (room <= 0f) return velocity;
+        float acceleration = 10f * (grounded ? limit : speed);
+        return velocity + wish * Mathf.Min(room, acceleration * dt);
+    }
+
+    void MoveCapsule(Vector3 horizontal, float dt)
+    {
+        var flags = cc.Move((horizontal + Vector3.up * verticalVelocity) * dt);
+        if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0) verticalVelocity = 0;
+        if ((flags & CollisionFlags.Below) != 0 && verticalVelocity < 0) verticalVelocity = -1;
+    }
+
+    void OnControllerColliderHit(ControllerColliderHit hit)
+    {
+        // Slide along a wall without banking an impulse into it.
+        if (!DebugActive || Mathf.Abs(hit.normal.y) > 0.5f) return;
+        Vector3 n = new Vector3(hit.normal.x, 0, hit.normal.z).normalized;
+        momentum -= Mathf.Min(0, Vector3.Dot(momentum, n)) * n;
     }
 
     void LateUpdate()
@@ -238,6 +335,16 @@ public class DesktopTestController : MonoBehaviour
 
         float speed = noClipSpeed * (kb.leftShiftKey.isPressed ? noClipFastMultiplier : 1f);
         transform.position += Vector3.ClampMagnitude(dir, 1f) * speed * Time.deltaTime;
+        if (ClearForLanding()) clearPosition = transform.position;
+    }
+
+    // Called with our own capsule disabled. Allow the same skin depth as normal walking.
+    bool ClearForLanding()
+    {
+        Vector3 feet = transform.position;
+        return !Physics.CheckCapsule(feet + Vector3.up * cc.radius,
+            feet + Vector3.up * (StandHeight - cc.radius), cc.radius - cc.skinWidth,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
     }
 
     void SetNoClip(bool on)
@@ -245,22 +352,18 @@ public class DesktopTestController : MonoBehaviour
         if (noClip == on) return;
         noClip = on;
         verticalVelocity = 0f;
+        momentum = Vector3.zero;
 
         if (on)
         {
+            clearPosition = transform.position;
             crouchT = 0f;
             ApplyCrouchShape();
             cc.enabled = false; // nothing blocks us now
         }
         else
         {
-            // Put the feet on whatever is directly below, then hand control back to the collider
-            Vector3 p = transform.position;
-            if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var hit, 500f, ~0, QueryTriggerInteraction.Ignore))
-                p.y = hit.point.y + 0.02f;
-            else
-                p.y = 0.02f;
-            transform.position = p;
+            if (!ClearForLanding()) transform.position = clearPosition;
             cc.enabled = true;
         }
         Debug.Log("DesktopTestController: no-clip " + (on ? "ON" : "OFF"));
@@ -286,15 +389,27 @@ public class DesktopTestController : MonoBehaviour
 
     void OnGUI()
     {
-        if (!noClip) return;
+        if (!active || !DebugActive || TopDownView.FullMapOpen) return;
         if (hintStyle == null)
             hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
-        GUI.Label(new Rect(12, 10, 500, 28), "NO-CLIP   (N to exit)", hintStyle);
+        hintStyle.fontSize = Mathf.Clamp(Screen.width / 60, 10, 18);
+        GUI.Label(new Rect(12, 10, 850, 28), noClip
+            ? "DEBUG    N  exit flight    Space / C  up / down    ,  mini    M  map    O+P  off"
+            : "DEBUG    Space  bhop    Ctrl  crouch    N  fly    RMB  zoom    ,  mini    M  map    O+P  off", hintStyle);
     }
 
     void OnDisable()
     {
-        if (active) DesktopActive = false;
+        debugChord?.Dispose();
+        debugChord = null;
+        chordHeld = false;
+        DebugActive = false;
+        if (noClip && cc != null) SetNoClip(false);
+        if (active)
+        {
+            DesktopActive = false;
+            if (playerCamera != null) playerCamera.fieldOfView = baseFov;
+        }
     }
 
     static void LockCursor(bool locked)

@@ -42,6 +42,8 @@ Shader "City/StreetDaylight"
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
             #pragma multi_compile_local _ CITY_GLASS CITY_PLASTER CITY_BRICK CITY_ROAD CITY_PAVING
@@ -66,9 +68,42 @@ Shader "City/StreetDaylight"
             TEXTURE2D(_CityBounce);
             TEXTURE2D(_CityDirection);
             TEXTURE2D(_CityRelief);
+            TEXTURE3D(_CityIndirect);
+            float4 _CityIndirectSettings;
             float4 _CityReliefScale;
             float4x4 _CityWorldToLocal;
             float4 _CityBounds;
+
+            #if defined(CITY_GLASS)
+            TEXTURE3D(_CityHorizon); SAMPLER(sampler_CityHorizon);
+            float4 _CityHorizonScale;
+            float4 _CityGlassSettings; // GlassStyle, strength
+
+            // Filter in position, viewing angle and floor height before evaluating
+            // visibility. A sparse max of individual roof hits left wedges on close panes.
+            half ReflectedSky(float2 uv, float height, float3 direction, half3 weights, half openSky)
+            {
+                float3 ray = normalize(direction);
+                float azimuth = atan2(ray.z, ray.x + 1e-6) * (0.5 / PI);
+                float4 field = SAMPLE_TEXTURE3D_LOD(_CityHorizon, sampler_CityHorizon,
+                    float3(uv * _CityHorizonScale.xy, azimuth), 0);
+                float sky = dot(field.rgb, weights) / max(field.a, 0.001);
+                sky = lerp(sky, 1.0, smoothstep(14.0, 22.0, height));
+                sky = lerp(openSky, sky, smoothstep(0.0, 0.24, field.a));
+                // SkyFraction is cos² of the roof angle. Compare in the same
+                // space with a soft transition and fade out below the horizon.
+                float up = saturate(ray.y);
+                float visible = smoothstep(-0.20, 0.20, up * up + sky - 1.0);
+                return lerp(visible, 1.0, smoothstep(0.95, 1.0, up)) * smoothstep(0.0, 0.20, up);
+            }
+
+            // Compress HDR highlights before raising the response at grazing angles.
+            half3 GlassTone(half3 light, half desaturate, half shoulder)
+            {
+                half luma = dot(light, half3(0.2126h,0.7152h,0.0722h));
+                return lerp(light, luma.xxx, desaturate) / (1.0h + luma * shoulder);
+            }
+            #endif
 
             Varyings StreetVertex(Attributes attrs, float4 wear : TEXCOORD3, out float4 patina : TEXCOORD10)
             {
@@ -88,8 +123,7 @@ Shader "City/StreetDaylight"
                 half3 n = normalize(input.normalWS);
 
                 #if defined(CITY_GLASS)
-                    // Both sides of the scan use the same pane normal. A filtered
-                    // cubemap, without a direct solar lobe, cannot produce sun glints.
+                    // Both sides of the scan share a pane normal. No direct sun lobe.
                     float3 view = GetWorldSpaceNormalizeViewDir(pos);
                     if (abs(n.x) > 0.97h) n = half3(1,0,0);
                     else if (abs(n.z) > 0.97h) n = half3(0,0,1);
@@ -99,14 +133,88 @@ Shader "City/StreetDaylight"
                     // the response broad, even at grazing angles and in stereo.
                     float across = dot(pos.xz, float2(-n.z, n.x));
                     ray.y += 0.006 * sin(pos.y * 5.3 + across * 1.8);
-                    half3 env = GlossyEnvironmentReflection(ray, pos, 0.24h, 1.0h,
-                        GetNormalizedScreenSpaceUV(input.positionCS));
                     half3 navy = _BaseColor.rgb * 0.68h;
-                    half luminance = dot(env, half3(0.2126h,0.7152h,0.0722h));
-                    half3 soft = lerp(env, luminance.xxx, 0.34h) / (1.0h + luminance * 2.4h);
                     half elevation = smoothstep(-0.15h, 0.65h, ray.y);
-                    half amount = 0.076h + 0.052h * elevation + 0.17h * grazing * grazing * grazing;
-                    return half4(navy + soft * amount, 1);
+                    float mode = _CityGlassSettings.x;
+                    half strength = _CityGlassSettings.y;
+                    half edge = grazing * grazing * grazing;
+                    float2 screenUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                    UNITY_BRANCH if (mode < 0.5)
+                    {
+                        half3 env = GlossyEnvironmentReflection(ray, pos, 0.24h, 1.0h, screenUV);
+                        half amount = 0.076h + 0.052h * elevation + 0.17h * edge;
+                        return half4(navy + GlassTone(env, 0.34h, 2.4h) * amount, 1);
+                    }
+
+                    // Start outside the reveal, even on reversed or recessed panes.
+                    float3 p = mul(_CityWorldToLocal, float4(pos,1)).xyz;
+                    float3 outward = dot(n,view) < 0 ? -n : n;
+                    float2 start = p.xz + mul((float3x3)_CityWorldToLocal, outward).xz * 0.48;
+                    float2 uv = (start - _CityBounds.xy) * _CityBounds.zw;
+                    half low = saturate((7.0 - p.y) / 6.0);
+                    half high = saturate((p.y - 7.0) / 7.0);
+                    half3 weights = half3(low, 1.0h - low - high, high);
+                    half openSky = dot(weights, SAMPLE_TEXTURE2D_LOD(_CitySky, sampler_CitySky, uv, 0).rgb);
+                    openSky = lerp(openSky, 1.0h, smoothstep(14.0, 22.0, p.y));
+
+                    UNITY_BRANCH if (mode > 1.5 && mode < 2.5)
+                    {
+                        // Buildings have parallax. Clouds are effectively at infinity.
+                        // Use the skyline at the pane, not the one at the capture
+                        // point several floors below, to separate the two.
+                        ray = normalize(ray);
+                        half visibleSky = ReflectedSky(uv, p.y, mul((float3x3)_CityWorldToLocal, ray), weights, openSky);
+                        half farPane = smoothstep(8.0, 48.0, distance(GetCameraPositionWS(), pos));
+                        half roughness = lerp(0.086h, 0.16h, farPane);
+                        half3 street = GlossyEnvironmentReflection(ray, pos, roughness, 1.0h, screenUV);
+                        half3 buildings = GlassTone(street, 0.26h, 1.95h);
+                        UNITY_BRANCH if (visibleSky > 0.001h)
+                        {
+                            half mip = PerceptualRoughnessToMipmapLevel(roughness);
+                            half4 skyMap = SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap,
+                                sampler_GlossyEnvironmentCubeMap, ray, mip);
+                            half3 clouds = DecodeHDREnvironment(skyMap, _GlossyEnvironmentCubeMap_HDR);
+                            buildings = lerp(buildings, GlassTone(clouds, 0.32h, 2.15h), visibleSky);
+                        }
+
+                        // A dark room behind the glass stays visible face-on. Roll
+                        // off the reflection at grazing angles without a sun glint.
+                        half fresnel = edge * grazing * grazing;
+                        half amount = 0.125h + 0.065h * elevation + 0.34h * fresnel;
+                        return half4(navy + buildings * amount * strength, 1);
+                    }
+
+                    half sunlit = dot(weights, SAMPLE_TEXTURE2D_LOD(_CityBounce, sampler_CitySky, uv, 0).rgb);
+                    half3 daylight = EvaluateAmbientProbeSRGB(half3(0,1,0));
+                    half3 masonry = daylight * (0.055h + 0.13h * openSky)
+                        + _MainLightColor.rgb * half3(0.38h, 0.29h, 0.21h) * sunlit;
+                    half amount = strength * (0.105h + 0.065h * elevation + 0.24h * edge);
+
+                    // Soft Daylight has no sharp reflected image, just broad light
+                    // from the sky and the walls facing the opening.
+                    UNITY_BRANCH if (mode < 1.5)
+                    {
+                        half3 wash = lerp(masonry, daylight, elevation * (0.16h + 0.68h * openSky));
+                        return half4(navy + GlassTone(wash, 0.36h, 2.1h) * amount, 1);
+                    }
+
+                    // Old Glass bends both the silhouette and the street image.
+                    // The ripples are fixed in metres, independent of time and eye.
+                    UNITY_BRANCH if (mode > 3.5)
+                    {
+                        float2 wave = sin(float2(across * 8.3 + pos.y * 1.7, pos.y * 6.2 - across * 2.8));
+                        ray += float3(-n.z,0,n.x) * (0.013 * wave.x);
+                        ray.y += 0.011 * wave.y;
+                        ray = normalize(ray);
+                    }
+                    half visible = ReflectedSky(uv, p.y, mul((float3x3)_CityWorldToLocal, ray), weights, openSky);
+                    half3 reflected = GlassTone(lerp(masonry, daylight, visible), 0.32h, 1.8h);
+                    UNITY_BRANCH if (mode > 3.5)
+                    {
+                        half3 env = GlossyEnvironmentReflection(ray, pos, 0.21h, 1.0h, screenUV);
+                        reflected = lerp(reflected, GlassTone(env, 0.42h, 2.1h), 0.48h);
+                    }
+                    return half4(navy + reflected * amount, 1);
                 #else
                     float2 uv = input.uv;
                     #if defined(CITY_BRICK)
@@ -139,13 +247,24 @@ Shader "City/StreetDaylight"
                     half walls = dot(weights, lightReturn.rgb) * (1.0h - smoothstep(14.0, 22.0, p.y));
                     half street = lightReturn.a * (1.0h - smoothstep(0.0, 5.0, p.y)) * saturate(1.0h - n.y);
 
-                    // Cool sky in open shade, warmer spill from lit masonry and the street.
-                    // The diffuse floor keeps deep courts readable without filling every corner.
-                    half3 skylight = lerp(half3(0.45h,0.52h,0.64h), half3(1.43h,1.48h,1.53h), visible);
-                    half3 bounce = half3(0.88h,0.64h,0.42h) * (walls + 0.42h * street);
-                    // Vary fill with the actual perturbed surface direction. A dark
-                    // knot or mortar joint has the same incident light as its edges.
-                    lighting.bakedGI *= (skylight + bounce) * (1.0h + side);
+                    // Slice centres are at 1, 7 and 14 metres. A single filtered
+                    // lookup carries both diffuse bounces and local enclosure.
+                    half blend = _CityIndirectSettings.x;
+                    half4 indirect = SAMPLE_TEXTURE3D_LOD(_CityIndirect, sampler_CitySky,
+                        float3(mapUV, (1.5 - low + high) / 3.0), 0);
+                    half fade = 1.0h - smoothstep(14.0, 22.0, p.y);
+                    indirect *= fade;
+                    half3 openLight = half3(1.43h,1.48h,1.53h);
+                    half3 original = lerp(half3(0.45h,0.52h,0.64h), openLight, visible)
+                        + half3(0.88h,0.64h,0.42h) * (walls + 0.42h * street);
+                    // Keep the open sky exposure. Let sheltered streets darken
+                    // progressively, with the sunlit ground returning light upwards.
+                    half exposure = visible * (1.0h + 0.28h * (1.0h - visible));
+                    half3 skylight = lerp(half3(0.14h,0.17h,0.215h), openLight, exposure);
+                    half3 reflected = indirect.rgb * half3(1.58h,1.38h,1.18h)
+                        + half3(0.32h,0.23h,0.16h) * street;
+                    half3 fill = skylight + reflected * _CityIndirectSettings.y;
+                    lighting.bakedGI *= lerp(original, fill, blend) * (1.0h + side);
 
                     // Occlude indirect diffuse and specular together, including the stone
                     // returns. Leave URP's direct solar shadow and material normals intact.
@@ -157,8 +276,14 @@ Shader "City/StreetDaylight"
                     // A kerb or a step isn't the foot of a building. Use distance to
                     // the footprint instead of darkening every low vertical normal.
                     half foot = sky.a * (1.0h - smoothstep(0.13, 0.91, p.y));
-                    surface.occlusion *= (1.0h - 0.56h * foot) * (1.0h - contact)
-                        * (1.0h - 0.24h * edge - 0.33h * reveal);
+                    // The local horizon attenuates glossy ambient as well as diffuse.
+                    // Avoid multiplying three deep shadows at a recessed threshold.
+                    half cavity = 0.24h * edge + 0.33h * reveal;
+                    half oldAO = (1.0h - 0.56h * foot) * (1.0h - contact) * (1.0h - cavity);
+                    half enclosure = 1.0h - 0.46h * indirect.a;
+                    half localAO = max(0.20h, (1.0h - 0.42h * foot) * (1.0h - contact)
+                        * (1.0h - cavity) * enclosure);
+                    surface.occlusion *= lerp(oldAO, localAO, blend);
 
                     #if defined(CITY_PLASTER) || defined(CITY_BRICK) || defined(CITY_ROAD)
                         // A second, large-scale sample of the actual scanned surface

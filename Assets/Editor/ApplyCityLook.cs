@@ -19,7 +19,7 @@ public static class ApplyCityLook
     [MenuItem("Tools/Apply City Look")]
     public static void Apply()
     {
-        var gen = Object.FindFirstObjectByType<MazeCityGenerator>();
+        var gen = Object.FindAnyObjectByType<MazeCityGenerator>();
         if (gen == null)
         {
             EditorUtility.DisplayDialog("Apply City Look", "No MazeCityGenerator in the open scene. Open MazeStudy.unity first.", "OK");

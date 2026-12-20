@@ -14,11 +14,32 @@ using UnityEngine;
 // The wall details of a building are one mesh in its Decor group; the roof details (dormers, top storey) are another mesh.
 public partial class MazeCityGenerator
 {
+    enum CornerFinish { Plain, Dressed, Matching, Pilaster }
+
+    // Choose once per house, independently of the door and window sequence.
+    static CornerFinish ChooseCorner(int seed, int index, FStyle style)
+    {
+        // Adjacent lot indices otherwise give correlated first draws.
+        // MurmurHash3's finalizer distributes the choices along each row.
+        uint hash = unchecked((uint)seed + (uint)index * 0x9e3779b9u);
+        hash = unchecked((hash ^ (hash >> 16)) * 0x85ebca6bu);
+        hash = unchecked((hash ^ (hash >> 13)) * 0xc2b2ae35u);
+        uint roll = (hash ^ (hash >> 16)) % 100u;
+        // A boarded house takes a folded metal corner post or a plain edge.
+        if (style == FStyle.Modern) return roll < 65 ? CornerFinish.Pilaster : CornerFinish.Plain;
+        if (roll < 35) return CornerFinish.Dressed;
+        if (roll < 65) return CornerFinish.Matching;
+        return roll < 80 ? CornerFinish.Pilaster : CornerFinish.Plain;
+    }
+
     sealed class FacadeCtx
     {
         public FMesh m;               // wall details
         public FMesh mr;              // roof details
+        public FMesh collision;
+        public readonly List<System.Action> details = new List<System.Action>();
         public FStyle style;
+        public CornerFinish corner;
         public bool plain;            // outbuildings and slivers: a small cornice and sills only
         public bool noExtras;         // no bay windows, balconies, shops and dormers (landmarks, plain buildings)
         public bool hasBase;          // rusticated stone base on the street walls
@@ -128,6 +149,7 @@ public partial class MazeCityGenerator
         fc.plans = new FSegPlan[segs.Count];
         fc.wallMat = FWallMaterial(a);
         fc.style = StyleOf(a, fc.wallMat);
+        fc.corner = ChooseCorner(seed, index, fc.style);
         if (wallShells.TryGetValue(index, out ShellInfo shell)) shell.lining = FSlotMaterial(fc, FTrim);
         fc.plain = a.inner || a.sliver;
         fc.noExtras = fc.plain || a.landmark;
@@ -138,8 +160,9 @@ public partial class MazeCityGenerator
         double baseChance = fc.style == FStyle.Jugend ? 1.0 : (fc.style == FStyle.Stone ? 0.9 : 0.0);
         fc.hasBase = !fc.plain && fc.r.NextDouble() < baseChance;
         fc.awning = fc.r.Next(Mathf.Max(1, fAwning.Length));
-        fc.m = new FMesh();
-        fc.mr = new FMesh();
+        fc.m = c.Rent();
+        fc.mr = c.Rent();
+        fc.collision = c.Rent();
         fc.m.charts = shell?.charts;
         float width = a.xb - a.xa, depth = a.zb - a.za;
         fc.m.centre = fc.mr.centre = new Vector3((a.xb + a.xa) * 0.5f, 0f, (a.zb + a.za) * 0.5f);
@@ -177,6 +200,45 @@ public partial class MazeCityGenerator
             Mathf.InverseLerp(roof.lowRun, roof.hw, run));
     }
 
+    // A party wall reaches the street at a perpendicular covered span.
+    // Both houses must end on the same facade plane. A setback or an
+    // inside corner also has a neighbour, but needs no division strip.
+    static bool SharedFrontage(DecorSeg s, bool high, List<Lot> lots,
+                               List<(DecorSeg wall, int neighbour)> spans)
+    {
+        const float tolerance = 0.002f;
+        float edge = high ? s.hi : s.lo;
+        bool positive = s.xFace ? s.normal.x > 0f : s.normal.z > 0f;
+        foreach (var span in spans)
+        {
+            DecorSeg side = span.wall;
+            if (span.neighbour < 0 || side.xFace == s.xFace ||
+                Mathf.Abs(side.plane - edge) > tolerance ||
+                Mathf.Abs((positive ? side.hi : side.lo) - s.plane) > tolerance) continue;
+            Lot b = lots[span.neighbour];
+            float front = s.xFace ? (positive ? b.xb : b.xa) : (positive ? b.zb : b.za);
+            float end = s.xFace ? (high ? b.za : b.zb) : (high ? b.xa : b.xb);
+            if (Mathf.Abs(front - s.plane) > tolerance || Mathf.Abs(end - edge) > tolerance) continue;
+
+            // A third lot can cover the other half of an otherwise flush
+            // party line. Check both halves together, including the projecting
+            // base and capital, so neither house gets a stranded half-pier.
+            const float halfWidth = 0.16f;
+            float depth = FBaseDepth + 0.103f;
+            foreach (Lot block in lots)
+            {
+                float lo = s.xFace ? block.za : block.xa, hi = s.xFace ? block.zb : block.xb;
+                if (hi <= edge - halfWidth || lo >= edge + halfWidth) continue;
+                float near = s.xFace ? block.xa : block.za, far = s.xFace ? block.xb : block.zb;
+                if (positive ? far > s.plane + tolerance && near < s.plane + depth
+                             : near < s.plane - tolerance && far > s.plane - depth)
+                    return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
     // Keep the regular street plan and its random stream untouched. The extra
     // windows use the permanent facade mesh, without instantiating more scans.
     void FinishExposedWalls(FacadeCtx fc, List<Lot> lots, List<(DecorSeg wall, int neighbour)> spans,
@@ -191,6 +253,23 @@ public partial class MazeCityGenerator
             DecorSeg s = span.wall;
             int adjacent = span.neighbour;
             if (adjacent == -3) continue;   // a wall facing out of the city: no windows, boards or gutters (never seen, only drawn)
+            if (adjacent < 0 && s.hi - s.lo >= 0.5f)
+            {
+                bool left = SharedFrontage(s, false, lots, spans);
+                bool right = SharedFrontage(s, true, lots, spans);
+                if (left || right)
+                {
+                    bool street = adjacent == -1 && !s.court && !fc.plain;
+                    bool stone = street && fc.hasBase;
+                    bool brick = street && wallRecesses && fc.style == FStyle.Brick;
+                    float bottom = fc.y0;
+                    foreach (var run in fc.footings)
+                        if (run.wall.normal == s.normal && run.wall.lo == s.lo)
+                            bottom = run.top;
+                    if (left) FSeparator(fc, s, false, bottom, underside, stone, brick);
+                    if (right) FSeparator(fc, s, true, bottom, underside, stone, brick);
+                }
+            }
             float floor = fc.y0;
             RoofInfo roof = null;
             if (adjacent >= 0)
@@ -242,9 +321,15 @@ public partial class MazeCityGenerator
             Trim(cornices, s.lo, split, underside - 0.12f);
             Trim(cornices, split, s.hi, underside - 0.12f);
 
-            // Join the trough across lot boundaries before adding end caps.
-            // Leave room for the folded roof edge and the zinc apron.
-            if (adjacent == -1 && fc.streetGutters.Exists(g => g.normal == s.normal && g.lo == s.lo))
+            // Return the trough around an exposed corner to the next pipe.
+            // A short frontage can share its neighbour's outlet.
+            bool DrainsTo(DecorSeg g)
+            {
+                if (g.xFace == s.xFace) return g.normal == s.normal && g.lo == s.lo;
+                return !s.court && (Mathf.Abs(g.plane - s.lo) < 0.002f || Mathf.Abs(g.plane - s.hi) < 0.002f)
+                    && (Mathf.Abs(g.lo - s.plane) < 0.002f || Mathf.Abs(g.hi - s.plane) < 0.002f);
+            }
+            if (adjacent == -1 && fc.streetGutters.Exists(DrainsTo))
                 Run(gutters, s.lo, s.hi);
             if (adjacent >= 0)
             {
@@ -253,7 +338,8 @@ public partial class MazeCityGenerator
                 // the gutter only runs where it drains into that pipe.
                 float top = underside - 0.2f;
                 float Stop(float u) => Peak(u - 0.11f, u + 0.11f, 0.48f) + 0.33f;
-                if (s.hi - s.lo >= 0.55f && fc.r.NextDouble() < 0.35)
+                if (s.hi - s.lo >= 0.55f && fc.r.NextDouble() < 0.35 &&
+                    fc.roof?.kind != RoofKind.Flat && roof?.kind != RoofKind.Flat)
                 {
                     float left = s.lo + 0.18f, right = s.hi - 0.18f;
                     float a = Stop(left), b = Stop(right);
@@ -522,20 +608,73 @@ public partial class MazeCityGenerator
         return false;
     }
 
-    // Sill, surround and balcony of the window (or pair of windows, or balcony door) on floor f. frame = where the frame (or the
-    // two frames) is (generator space), dg = the face of the wall there, reveal = how deep it sits in the wall (0 = on the wall),
-    // door = a balcony door (it has a threshold instead of a stone sill).
-    void FacadeWindow(FacadeCtx fc, FSegPlan sp, DecorSeg s, int bay, Bounds frame, DecorPiece wp, int f, float dg, float reveal, float floorBase, bool door)
+    readonly struct BalconyFit
+    {
+        public readonly float centre, width, depth;
+        public readonly bool full;
+        public BalconyFit(float centre, float width, float depth, bool full)
+        {
+            this.centre = centre;
+            this.width = width;
+            this.depth = depth;
+            this.full = full;
+        }
+    }
+
+    // Walls are axis aligned. Test the deck, posts, handrail and brackets
+    // together, allowing a small gap for the projecting metalwork. Use the
+    // measured door centre, since scanned frames can be off their model pivot.
+    BalconyFit ReserveBalcony(DecorCtx c, FacadeCtx fc, FSegPlan sp, DecorSeg s, Bounds frame)
+    {
+        float u = s.xFace ? frame.center.z : frame.center.x;
+        float span = (s.xFace ? frame.size.z : frame.size.x) - 2f * OpeningInset;
+        float bottom = fc.y0 + groundFloorHeight + (sp.balconyFrom - 1) * floorHeight - 0.46f;
+        float top = fc.y0 + groundFloorHeight + (sp.balconyTo - 1) * floorHeight + JulietHeight + 0.1f;
+        if (sp.balconyFrom > sp.balconyTo) return default;
+
+        BalconyFit TryFit(float width, float depth, bool full)
+        {
+            if (width < span + 0.1f) return default;
+            float half = width * 0.5f + 0.08f;
+            var box = new Bounds(FP(s, u - half, bottom, sp.dgUp), Vector3.zero);
+            box.Encapsulate(FP(s, u + half, top, sp.dgUp + depth + 0.08f));
+            foreach (var other in c.balconyStacks)
+                if (box.Intersects(other)) return default;
+            c.balconyStacks.Add(box);
+            return new BalconyFit(u, width, depth, full);
+        }
+
+        if (sp.balconyFull)
+        {
+            bool modern = fc.style == FStyle.Modern;
+            float width = Mathf.Min(sp.bw - 0.3f, modern ? 3f : 2.4f);
+            BalconyFit deck = TryFit(width, modern ? 1.45f : 0.85f, true);
+            if (deck.width > 0f) return deck;
+        }
+        // Clear the jamb moulding with the back of the handrail. The bracket
+        // plates sit on the masonry beyond each 110 mm jamb.
+        float offset = fc.style == FStyle.Modern ? 0.088f : 0.114f;
+        return TryFit(span + 0.38f, offset, false);
+    }
+
+    // The same fit drives the threshold, contact shading, geometry and physics.
+    void FacadeWindow(FacadeCtx fc, FSegPlan sp, DecorSeg s, Bounds frame, DecorPiece wp, int f, float dg, float reveal, float floorBase, BalconyFit balcony = default)
     {
         float u0 = (s.xFace ? frame.min.z : frame.min.x) + OpeningInset, u1 = (s.xFace ? frame.max.z : frame.max.x) - OpeningInset;
         float y0 = frame.min.y + OpeningInset, y1 = frame.max.y - OpeningInset;
         bool onBase = f == 0 && sp.baseOn;
-        FDress(fc, s, u0, u1, y0, y1, f, dg, reveal, wp.arched, wp.archRise, onBase, door);
-        if (sp.balcony == null || !sp.balcony[bay] || f < sp.balconyFrom || f > sp.balconyTo) return;
-        bool modern = fc.style == FStyle.Modern;
-        float u = (u0 + u1) * 0.5f, span = u1 - u0;
-        float w = sp.balconyFull ? Mathf.Min(sp.bw - 0.3f, modern ? 3f : 2.4f) : span + 0.5f;
-        FBalcony(fc, s, u, floorBase, w, modern ? 1.45f : 0.85f, dg, sp.balconyFull);
+        bool arched = wp.arched;
+        float rise = wp.archRise;
+        bool door = balcony.width > 0f;
+        fc.details.Add(() => FDress(fc, s, u0, u1, y0, y1, f, dg, reveal, arched, rise, onBase, door));
+        if (!door) return;
+        if (balcony.full) RecordOverhang(fc, s, balcony.centre - balcony.width * 0.5f,
+            balcony.centre + balcony.width * 0.5f, floorBase - 0.15f, balcony.depth);
+        facadeBalconies++;
+        if (balcony.full)
+            fc.details.Add(() => FBalcony(fc, s, balcony.centre, floorBase, balcony.width, balcony.depth, dg));
+        else
+            fc.details.Add(() => FJulietGuard(fc, s, balcony, y0, dg));
     }
 
     // Is the portal of this door an arch (with a fan light over the door)? Big portal doors and modern houses: no.
@@ -557,7 +696,7 @@ public partial class MazeCityGenerator
         FPortal(fc, s, u0, u1, yTop, sp.dg0, reveal, arch, fc.plain || fc.style == FStyle.Modern, sp.baseOn);
     }
 
-    // The bay window of one bay: body, railing on top, and its windows (on the front and on the two slanted sides)
+    // The projecting bay has its own hipped roof and lights on all three faces.
     void FacadeErker(FacadeCtx fc, FSegPlan sp, DecorSeg s, float u, DecorCtx c, DecorPiece main, Transform group)
     {
         // Reserve both splays and the corner trim at the end of a run.
@@ -565,8 +704,7 @@ public partial class MazeCityGenerator
         float dep = 0.5f;
         float yBot = fc.y0 + groundFloorHeight + 0.36f;
         float yTop = fc.y0 + groundFloorHeight + sp.erkerFloors * floorHeight - 0.06f;
-        Vector2[] outline = FErkerBody(fc, s, u, fw, dep, yBot, yTop);
-        FErkerRailing(fc, s, outline, yTop);
+        FErkerBody(fc, s, u, fw, dep, yBot, yTop);
         facadeErkers++;
 
         // the front gets the windows of the house where they fit, the slanted sides narrow ones at the same height
@@ -655,8 +793,7 @@ public partial class MazeCityGenerator
             }
         }
         if (sp.battens) FBattens(fc, s, fc.yTop - 0.1f, holes);
-        if (sp.street && !fc.plain && wallRecesses && (fc.style == FStyle.Stone ||
-            (fc.style == FStyle.Brick && (fc.index & 1) == 0)))
+        if (sp.street && !fc.plain && fc.corner != CornerFinish.Plain)
         {
             // the corner stones are made in FacadeEnd, when the holes of both walls of the corner are known
             if (FCornerOpen(fc, s, false, false)) fc.quoins.Add((s, false));
@@ -664,17 +801,18 @@ public partial class MazeCityGenerator
         }
         if (!bays || fc.plain || !sp.street) return;
         // Not every wall gets a downspout: about every second street wall, one pipe, at the end that meets the
-        // neighbouring house (an outside corner only when there is no neighbour), never over the corner stones and
-        // never right beside the neighbour's pipe.
+        // neighbouring house (an outside corner only when there is no neighbour).
         if (fc.r.NextDouble() >= 0.45) return;
         float top = fc.yTop - FCorniceDrop(fc) - 0.2f;
         bool hiCorner = FCornerOpen(fc, s, true, false), loCorner = FCornerOpen(fc, s, false, false);
         bool atHi = hiCorner == loCorner ? fc.r.NextDouble() < 0.5 : !hiCorner;
-        bool Stones(bool hi) => fc.quoins.Exists(q => q.right == hi && q.wall.xFace == s.xFace &&
-            Mathf.Abs(q.wall.plane - s.plane) < 0.01f && Mathf.Abs(q.wall.lo - s.lo) < 0.01f);
-        if (Stones(atHi)) { atHi = !atHi; if (Stones(atHi)) return; }
-        float pu = atHi ? s.hi - 0.28f : s.lo + 0.28f;
-        if (!ClaimDownspout(s, pu)) return;
+        // Consume the same seeded choices even on a flat roof.
+        if (fc.roof?.kind == RoofKind.Flat) return;
+        // When both ends turn, keep the pipe inside the clear bay margin
+        // and leave space for the hopper beside the longest return.
+        float setback = hiCorner && loCorner && fc.corner != CornerFinish.Plain ? 0.61f : 0.28f;
+        float pu = atHi ? s.hi - setback : s.lo + setback;
+        if (!ClaimDownspout(s, pu, street: true)) return;
         fc.streetGutters.Add(s);
         FDownspout(fc, s, pu, top);
     }
@@ -685,9 +823,32 @@ public partial class MazeCityGenerator
         FFootingCorners(fc);
         FQuoinCorners(fc);
         if (!fc.noExtras && dormersEnabled && fc.roof != null) FacadeRoofDetails(fc, c, group);
+    }
+
+    void UploadFacade(FacadeCtx fc, DecorCtx c)
+    {
         // the details are not in the group of the window and door models: they stay when the models far away are switched off
         FacadeBuildMesh(fc, fc.m, c.decorRoot, "Facade_" + (fc.index + 1));
         FacadeBuildMesh(fc, fc.mr, c.decorRoot, "FacadeRoof_" + (fc.index + 1));
+        // Keep the coarse, closed collision hulls active independently of visual LOD.
+        // One static mesh per lot, never a collider per spindle or decorative bead.
+        FMesh hull = fc.collision;
+        if (hull.v.Count == 0) return;
+        GameObject owner;
+        if (wallShells.TryGetValue(fc.index, out ShellInfo shell))
+        {
+            owner = shell.go;
+            for (int i = 0; i < hull.v.Count; i++) hull.v[i] -= shell.center;
+        }
+        else
+        {
+            owner = new GameObject("Projections_" + (fc.index + 1));
+            owner.transform.SetParent(c.decorRoot, false);
+        }
+        var collision = new Mesh { name = "Projections_" + (fc.index + 1) };
+        collision.SetVertices(hull.v);
+        collision.SetTriangles(hull.tris[FTrim], 0);
+        owner.AddComponent<MeshCollider>().sharedMesh = collision;
     }
 
     Material FSlotMaterial(FacadeCtx fc, int slot)
@@ -721,7 +882,7 @@ public partial class MazeCityGenerator
         mesh.SetVertices(m.v);
         mesh.SetNormals(m.n);
         mesh.SetUVs(0, m.uv);
-        if (m.wear != null)
+        if (m.wear != null && m.wear.Count > 0)
         {
             while (m.wear.Count < m.v.Count) m.wear.Add(Vector4.zero);
             mesh.SetUVs(3, m.wear);
@@ -730,11 +891,13 @@ public partial class MazeCityGenerator
         var mats = new Material[used.Count];
         for (int k = 0; k < used.Count; k++)
         {
-            mesh.SetTriangles(m.tris[used[k]], k);
+            mesh.SetTriangles(m.tris[used[k]], k, false);
             mats[k] = FSlotMaterial(fc, used[k]);
         }
         mesh.RecalculateBounds();
+        tangentTimer.Start();
         mesh.RecalculateTangents();
+        tangentTimer.Stop();
 
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var rend = go.AddComponent<MeshRenderer>();

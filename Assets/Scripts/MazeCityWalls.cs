@@ -59,7 +59,7 @@ public partial class MazeCityGenerator
 
     // Corners run counterclockwise from (+X,+Z). A party wall can end
     // partway along a neighbour, so test each corner independently.
-    static int JoinedCorners(List<Lot> lots, int index)
+    static int JoinedCorners(List<Lot> lots, int index, int minStoreys = 0)
     {
         Lot a = lots[index];
         int mask = 0;
@@ -68,6 +68,7 @@ public partial class MazeCityGenerator
         {
             if (i == index) continue;
             Lot b = lots[i];
+            if (b.storeys < minStoreys) continue;
             if (a.xa > b.xb + tolerance || a.xb < b.xa - tolerance ||
                 a.za > b.zb + tolerance || a.zb < b.za - tolerance) continue;
             bool left = a.xa >= b.xa - tolerance, right = a.xb <= b.xb + tolerance;
@@ -148,14 +149,13 @@ public partial class MazeCityGenerator
         shell = false;
         if (!tileTextures || metresPerRepeat <= 0f || size.x <= 0.05f || size.y <= 0.05f || size.z <= 0.05f)
             return CreateBox(name, parent, center, size, mat, metresPerRepeat);
-        int glassSub, darkSub;
-        Mesh mesh = BuildShellMesh(name, center, size, metresPerRepeat, wrap, null, out glassSub, out darkSub);
-        if (mesh == null) return CreateBox(name, parent, center, size, mat, metresPerRepeat);
+        // Plan the openings before building any render triangles. The structural
+        // collider and renderer are available immediately to roofs and gaze tags.
 
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
         go.transform.localPosition = center;
-        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshFilter>();
         var rend = go.AddComponent<MeshRenderer>();
         if (mat != null) rend.sharedMaterial = mat;
         var box = go.AddComponent<BoxCollider>();
@@ -242,43 +242,36 @@ public partial class MazeCityGenerator
         dst.Sort((a, b) => a.u0.CompareTo(b.u0));
     }
 
-    // Every building that got holes gets its wall mesh made again with them (called when the decor is done)
+    // Shells with no decor (or an early exit in the lot planner) still need a wall.
     void ApplyWallOpenings()
     {
-        int buildings = 0;
-        foreach (KeyValuePair<int, List<WallOpening>> kv in wallOpenings)
+        foreach (var entry in wallShells)
         {
-            ShellInfo sh;
-            if (kv.Value.Count == 0 || !wallShells.TryGetValue(kv.Key, out sh) || sh.go == null) continue;
-            MeshFilter mf = sh.go.GetComponent<MeshFilter>();
-            if (mf == null) continue;
-            int glassSub, darkSub;
-            Mesh mesh = BuildShellMesh(sh.go.name, sh.center, sh.size, sh.metres, sh.wrap, kv.Value, out glassSub, out darkSub, sh.lining != null, sh.charts);
-            if (mesh == null) continue;
-            Mesh old = mf.sharedMesh;
-            mf.sharedMesh = mesh;
-            // the panels at the back of the holes: navy glass behind the windows, dark wood behind the doors. Close by the
-            // models stand in front of them; far away, where the models are switched off, they are the windows and doors.
-            MeshRenderer mr = sh.go.GetComponent<MeshRenderer>();
-            if (mr != null && mesh.subMeshCount > 1)
-            {
-                var mats = new Material[mesh.subMeshCount];
-                mats[0] = mr.sharedMaterial;
-                if (sh.lining != null) mats[mats.Length - 1] = sh.lining;
-                if (glassSub > 0) mats[glassSub] = HoleGlassMaterial();
-                if (darkSub > 0) mats[darkSub] = HoleDarkMaterial();
-                for (int i = 1; i < mats.Length; i++) if (mats[i] == null) mats[i] = mats[0];
-                mr.sharedMaterials = mats;
-            }
-            if (old != null)
-            {
-                if (Application.isPlaying) Destroy(old);
-                else DestroyImmediate(old);
-            }
-            buildings++;
+            var sh = entry.Value;
+            if (sh.go.GetComponent<MeshFilter>().sharedMesh != null) continue;
+            wallOpenings.TryGetValue(entry.Key, out var openings);
+            PrepareWall(sh, openings, sh.lining != null).Invoke();
         }
         if (wallOpeningCount > 0)
-            Debug.Log("[MazeCity] walls: " + wallOpeningCount + " windows and doors set into the walls of " + buildings + " buildings");
+            Debug.Log("[MazeCity] walls: " + wallOpeningCount + " windows and doors set into the walls of " + wallOpenings.Count + " buildings");
+    }
+
+    void InstallWall(ShellInfo sh, Mesh mesh, int glassSub, int darkSub)
+    {
+        sh.go.GetComponent<MeshFilter>().sharedMesh = mesh;
+        // the panels at the back of the holes: navy glass behind the windows, dark wood behind the doors. Close by the
+        // models stand in front of them; far away, where the models are switched off, they are the windows and doors.
+        MeshRenderer mr = sh.go.GetComponent<MeshRenderer>();
+        if (mr != null && mesh.subMeshCount > 1)
+        {
+            var mats = new Material[mesh.subMeshCount];
+            mats[0] = mr.sharedMaterial;
+            if (sh.lining != null) mats[mats.Length - 1] = sh.lining;
+            if (glassSub > 0) mats[glassSub] = HoleGlassMaterial();
+            if (darkSub > 0) mats[darkSub] = HoleDarkMaterial();
+            for (int i = 1; i < mats.Length; i++) if (mats[i] == null) mats[i] = mats[0];
+            mr.sharedMaterials = mats;
+        }
     }
 
     Material holeDarkMat;
@@ -303,10 +296,14 @@ public partial class MazeCityGenerator
     // The mesh of a building box (local to its centre): four walls on a grid, exposed corner arcs, top and bottom, and the
     // holes with their reveals. ops = the holes (generator space), or null. The panels at the back of the holes are sub-meshes
     // of their own: glassSub (behind windows) and darkSub (behind doors), -1 when there are none.
-    Mesh BuildShellMesh(string name, Vector3 center, Vector3 size, float metresPerRepeat, WallWrap wrap, List<WallOpening> ops, out int glassSub, out int darkSub, bool lined = false, WallChart[] charts = null)
+    // Only value types and per-lot lists are touched on workers. The returned
+    // action creates the native mesh and binds materials on Unity's main thread.
+    System.Action PrepareWall(ShellInfo sh, List<WallOpening> ops, bool lined)
     {
-        glassSub = -1;
-        darkSub = -1;
+        Vector3 center = sh.center, size = sh.size;
+        float metresPerRepeat = sh.metres;
+        WallWrap wrap = sh.wrap;
+        WallChart[] charts = sh.charts;
         float r = wrap.radius;
         Vector3 hs = size * 0.5f;
 
@@ -707,22 +704,27 @@ public partial class MazeCityGenerator
             }
         }
 
-        if (verts.Count == 0) return null;
         while (wear.Count < verts.Count) wear.Add(Vector4.zero);
-        var mesh = new Mesh { name = name };
-        if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-        mesh.SetVertices(verts);
-        mesh.SetNormals(normals);
-        mesh.SetUVs(0, uvs);
-        mesh.SetUVs(3, wear);
-        mesh.subMeshCount = 1 + (trisGlass.Count > 0 ? 1 : 0) + (trisDark.Count > 0 ? 1 : 0) + (lined ? 1 : 0);
-        mesh.SetTriangles(tris, 0);
-        int sub = 1;
-        if (trisGlass.Count > 0) { glassSub = sub; mesh.SetTriangles(trisGlass, sub++); }
-        if (trisDark.Count > 0) { darkSub = sub; mesh.SetTriangles(trisDark, sub++); }
-        if (lined) mesh.SetTriangles(returns, sub);
-        mesh.RecalculateBounds();
-        mesh.RecalculateTangents();
-        return mesh;
+        return () =>
+        {
+            int glassSub = -1, darkSub = -1;
+            var mesh = new Mesh { name = sh.go.name };
+            if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetUVs(3, wear);
+            mesh.subMeshCount = 1 + (trisGlass.Count > 0 ? 1 : 0) + (trisDark.Count > 0 ? 1 : 0) + (lined ? 1 : 0);
+            mesh.SetTriangles(tris, 0, false);
+            int sub = 1;
+            if (trisGlass.Count > 0) { glassSub = sub; mesh.SetTriangles(trisGlass, sub++, false); }
+            if (trisDark.Count > 0) { darkSub = sub; mesh.SetTriangles(trisDark, sub++, false); }
+            if (lined) mesh.SetTriangles(returns, sub, false);
+            mesh.RecalculateBounds();
+            tangentTimer.Start();
+            mesh.RecalculateTangents();
+            tangentTimer.Stop();
+            InstallWall(sh, mesh, glassSub, darkSub);
+        };
     }
 }
