@@ -995,31 +995,34 @@ public partial class MazeCityGenerator
         }
     }
 
-    // The road out of the maze ends in a building (a dead end, there is nothing to walk out into). It is a lot like the others, so it
-    // gets windows, a door, facade details and a roof instead of being a bare slab: as wide as the street between the two facades
-    // beside it, a quarter of the goal tile deep (never more than a building row), at the far end of the goal tile.
+    // The goal stays centred in the road. Only the front of the house
+    // occupies the street tile, with the rest of the row extending behind it.
+    float ExitRoadWidth => GoalOut.y != 0 ? sizeX[GoalTile.x] : sizeZ[GoalTile.y];
+    float GoalDiameter => Mathf.Clamp(ExitRoadWidth * 0.6f, 2.5f, 6f);
+
+    Lot ExitFootprint(out float frontage, out float landing)
+    {
+        bool alongZ = GoalOut.y != 0;
+        float halfLength = (alongZ ? sizeZ[GoalTile.y] : sizeX[GoalTile.x]) * 0.5f;
+        float gap = alongZ ? swX[GoalTile.x] : swZ[GoalTile.y];
+        float clear = GoalDiameter * 0.5f + 0.24f; // gutter stones and a little asphalt
+        frontage = Mathf.Max(halfLength - 0.30f, clear + 0.62f);
+        landing = Mathf.Min(Mathf.Max(gap, 0.72f), frontage - clear);
+        float depth = Mathf.Max(buildingDepth, 4f);
+        float width = ExitRoadWidth + 2f * gap;
+        Vector3 axis = new Vector3(GoalOut.x, 0f, GoalOut.y);
+        Vector3 centre = TilePos(GoalTile.x, GoalTile.y) + axis * (frontage + depth * 0.5f);
+        float hx = (alongZ ? width : depth) * 0.5f, hz = (alongZ ? depth : width) * 0.5f;
+        return new Lot {
+            xa = centre.x - hx, xb = centre.x + hx, za = centre.z - hz, zb = centre.z + hz,
+            rect = -2, exit = true
+        };
+    }
+
     Lot MakeExitLot(List<Lot> lots)
     {
         if (runtimeBuildingMats.Count == 0) return null;
-        float gap = GoalOut.y != 0 ? swX[GoalTile.x] : swZ[GoalTile.y];             // the footways beside the road
-        float x0 = xs[GoalTile.x], x1 = xs[GoalTile.x + 1], z0 = zs[GoalTile.y], z1 = zs[GoalTile.y + 1];
-        float along = GoalOut.y != 0 ? z1 - z0 : x1 - x0;
-        float thick = Mathf.Min(buildingDepth, along * 0.25f);
-        var e = new Lot();
-        if (GoalOut.y != 0)
-        {
-            e.xa = x0 - gap; e.xb = x1 + gap;
-            if (GoalOut.y > 0) { e.zb = z1; e.za = z1 - thick; }
-            else { e.za = z0; e.zb = z0 + thick; }
-        }
-        else
-        {
-            e.za = z0 - gap; e.zb = z1 + gap;
-            if (GoalOut.x > 0) { e.xb = x1; e.xa = x1 - thick; }
-            else { e.xa = x0; e.xb = x0 + thick; }
-        }
-        e.rect = -2;
-        e.exit = true;
+        Lot e = ExitFootprint(out _, out _);
 
         // as tall as the tallest building beside it (at least five storeys), in a wall colour none of them has
         int storeys = 5;

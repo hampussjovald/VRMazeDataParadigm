@@ -677,14 +677,12 @@ public partial class MazeCityGenerator
             fc.details.Add(() => FJulietGuard(fc, s, balcony, y0, dg));
     }
 
-    // Is the portal of this door an arch (with a fan light over the door)? Big portal doors and modern houses: no.
-    bool FPortalArch(FacadeCtx fc, DecorPiece door)
+    // Roll once per entrance, independently of other facade decisions.
+    bool FPortalArch(FacadeCtx fc, int segment, int bay)
     {
-        if (fc.plain || door == null || door.width > 1.9f) return false;
-        if (fc.style == FStyle.Jugend) return true;
-        if (fc.style == FStyle.Brick)
-            return (fc.index & 1) == 0 && door.height + door.width * 0.5f + 0.48f < groundFloorHeight;
-        return fc.style == FStyle.Stone && fc.r.NextDouble() < 0.4;
+        if (fc.plain || fc.style == FStyle.Modern) return false;
+        int key = unchecked(seed * 104729 ^ fc.index * 73856093 ^ segment * 19349663 ^ bay * 83492791);
+        return new System.Random(key).Next(3) == 0;
     }
 
     // The frame around a door (the shopfront has its own). frame = the door's frame, reveal = how deep it sits (0 = on the wall).

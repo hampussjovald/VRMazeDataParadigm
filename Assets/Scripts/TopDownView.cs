@@ -18,10 +18,12 @@ public class TopDownView : MonoBehaviour
     RawImage frame, plan, shade;
     Text caption;
     RawImage[] targets;
+    RawImage exitTarget;
+    bool showThroughWalls;
     Symbols mapSymbols, secondSymbols;
     Texture2D streets, arrow, ring, coin, exit, locked;
-    Bounds streetArea;
-    bool mini = true;
+    Bounds mapBounds, streetArea;
+    bool mini;
     internal static bool FullMapOpen { get; private set; }
     int previousCount = -1;
     static readonly Color Ink = new Color32(12, 21, 31, 255);
@@ -39,12 +41,13 @@ public class TopDownView : MonoBehaviour
         if (!views.activeSelf) views.SetActive(true);
 
         var keys = Keyboard.current;
-        if (keys != null && keys.commaKey.wasPressedThisFrame) mini = !mini;
+        if (keys != null && keys.nKey.wasPressedThisFrame) mini = !mini;
         if (keys != null && keys.mKey.wasPressedThisFrame) FullMapOpen = !FullMapOpen;
+        if (keys != null && keys.vKey.wasPressedThisFrame) showThroughWalls = !showThroughWalls;
         bool full = FullMapOpen;
 
         Camera player = Camera.main;
-        Bounds bounds = maze.CityBounds;
+        Bounds bounds = mapBounds;
         if (bounds.size.x <= 0f || bounds.size.z <= 0f) return;
         if (overview != null)
         {
@@ -59,25 +62,31 @@ public class TopDownView : MonoBehaviour
         Vector2 screen = hud.pixelRect.size;
         if (screen.x < 1f || screen.y < 1f) return;
         float unit = Mathf.Clamp(Mathf.Min(screen.y / 800f, screen.x / 1100f), 0.8f, 2f);
-        // Project the real animated coin centres with no depth test. No new
-        // renderers, physics layers or raycasts can affect a gaze trial.
-        for (int i = 0; i < targets.Length; i++)
+        // Only the first-person overlay uses V. Map icons remain independent.
+        void Project(RawImage marker, Transform target, float size)
         {
-            var c = maze.Collectibles[i];
-            bool show = !full && player != null && Available(c);
+            bool show = showThroughWalls && !full && player != null && target != null;
             if (show)
             {
-                Vector3 p = player.WorldToViewportPoint(c.transform.position);
+                Vector3 p = player.WorldToViewportPoint(target.position);
                 show = p.z > player.nearClipPlane && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
                 if (show)
                 {
                     Vector2 uv = player.rect.position + Vector2.Scale(player.rect.size, new Vector2(p.x, p.y));
-                    targets[i].rectTransform.anchoredPosition = Vector2.Scale(uv - Vector2.one * 0.5f, screen);
-                    targets[i].rectTransform.sizeDelta = Vector2.one * (24f * unit);
+                    marker.rectTransform.anchoredPosition = Vector2.Scale(uv - Vector2.one * 0.5f, screen);
+                    marker.rectTransform.sizeDelta = Vector2.one * (size * unit);
                 }
             }
-            targets[i].enabled = show;
+            marker.enabled = show;
         }
+        for (int i = 0; i < targets.Length; i++)
+        {
+            var c = maze.Collectibles[i];
+            Project(targets[i], Available(c) ? c.transform : null, 24f);
+        }
+        var goalMarker = maze.Goal;
+        exitTarget.texture = goalMarker != null && goalMarker.IsLocked ? locked : exit;
+        Project(exitTarget, goalMarker != null && goalMarker.isActiveAndEnabled ? goalMarker.transform : null, 32f);
 
         frame.gameObject.SetActive(mini || full);
         shade.enabled = full;
@@ -125,7 +134,7 @@ public class TopDownView : MonoBehaviour
                 ? "<color=#FF6855>EXIT LOCKED</color>" : "<color=#75F473>EXIT OPEN</color>";
             caption.text = full
                 ? $"NORTH UP     <color=#73FFDA>SPAWN</color>     <color=#FFC42C>COINS  {count}/{targets.Length}</color>     {goal}     M  CLOSE"
-                : "NORTH UP     M  MAP     ,  HIDE";
+                : "NORTH UP     M  MAP     N  HIDE";
             previousCount = state;
         }
         caption.rectTransform.anchoredPosition = Vector2.down * (size.y * 0.5f);
@@ -212,6 +221,7 @@ public class TopDownView : MonoBehaviour
         locked = Icon("Locked exit", new Color32(255, 104, 85, 255), (x,y) => 0.98f - x - Mathf.Abs(y));
         targets = new RawImage[maze.CollectibleTotal];
         for (int i = 0; i < targets.Length; i++) targets[i] = Picture(hud.transform, "Coin through walls", coin);
+        exitTarget = Picture(hud.transform, "Exit through walls", exit);
 
         shade = Picture(hud.transform, "Backdrop", Texture2D.whiteTexture);
         shade.color = new Color(0.015f, 0.025f, 0.04f, 0.80f);
@@ -222,7 +232,13 @@ public class TopDownView : MonoBehaviour
         frame.color = Ink;
         // Leave an empty border in the mip levels. Otherwise clamped UVs
         // stretch the last row of buildings past the city on the minimap.
-        streetArea = maze.CityBounds;
+        // The exit house extends past the playable grid. Include its rear
+        // wall on both overviews without moving the containment boundary.
+        mapBounds = maze.CityBounds;
+        Transform end = city.Find("Buildings/ExitFoundation");
+        if (end != null && end.TryGetComponent<BoxCollider>(out var baseBox))
+            mapBounds.Encapsulate(baseBox.bounds);
+        streetArea = mapBounds;
         streetArea.Expand(Mathf.Max(streetArea.size.x, streetArea.size.z) * 0.04f);
         streets = StreetPlan(maze, streetArea);
         plan = Picture(frame.transform, "Streets", streets);
@@ -321,7 +337,8 @@ public class TopDownView : MonoBehaviour
     void Hide()
     {
         if (views != null && views.activeSelf) views.SetActive(false);
-        mini = true;
+        mini = false;
+        showThroughWalls = false;
         FullMapOpen = false;
     }
 

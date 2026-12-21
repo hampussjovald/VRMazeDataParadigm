@@ -16,11 +16,12 @@ using UnityEngine.XR;
 ///   WASD / arrow keys = walk, mouse = look, Esc = free the cursor, click = capture it again.
 ///   O + P             = toggle debug mode, required for all controls below
 ///   Space             = jump (hold to auto-bhop)
-///   Comma / M         = toggle minimap / full map. Uncollected coins show through walls.
+///   N / M             = toggle minimap / full map
+///   V                 = toggle uncollected coins and exit through walls
 ///   Left Shift        = slow walk (hold)
 ///   C or Left Ctrl    = crouch (hold)
 ///   Right mouse or Z  = zoom (hold), scroll wheel while zooming = more / less zoom
-///   N                 = toggle no-clip: fly through everything. Space / E = up, C / Q / Left Ctrl = down, Shift = fast
+///   B                 = toggle no-clip: fly through everything. Space / E = up, C / Q / Left Ctrl = down, Shift = fast
 ///
 /// Slow walk, crouch, zoom and no-clip are test aids. Untick "Allow Debug Controls" when you collect real
 /// study data, so every participant moves exactly the same way.
@@ -69,7 +70,7 @@ public class DesktopTestController : MonoBehaviour
     public float maxZoomFov = 60f;
     public float zoomSmoothing = 12f;
 
-    [Header("No-clip (toggle with N)")]
+    [Header("No-clip (toggle with B)")]
     public float noClipSpeed = 6f;
     public float noClipFastMultiplier = 3f;
 
@@ -212,7 +213,7 @@ public class DesktopTestController : MonoBehaviour
         bool locked = Cursor.lockState == CursorLockMode.Locked;
 
         // ---- no-clip toggle ----
-        if (debug && locked && kb.nKey.wasPressedThisFrame) SetNoClip(!noClip);
+        if (debug && locked && kb.bKey.wasPressedThisFrame) SetNoClip(!noClip);
 
         // ---- zoom ----
         bool zooming = debug && locked && (mouse.rightButton.isPressed || kb.zKey.isPressed);
@@ -392,10 +393,10 @@ public class DesktopTestController : MonoBehaviour
         if (!active || !DebugActive || TopDownView.FullMapOpen) return;
         if (hintStyle == null)
             hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
-        hintStyle.fontSize = Mathf.Clamp(Screen.width / 60, 10, 18);
-        GUI.Label(new Rect(12, 10, 850, 28), noClip
-            ? "DEBUG    N  exit flight    Space / C  up / down    ,  mini    M  map    O+P  off"
-            : "DEBUG    Space  bhop    Ctrl  crouch    N  fly    RMB  zoom    ,  mini    M  map    O+P  off", hintStyle);
+        hintStyle.fontSize = Mathf.Clamp(Screen.width / 72, 10, 18);
+        GUI.Label(new Rect(12, 10, 1050, 28), noClip
+            ? "DEBUG    B  exit noclip    Space / C  up / down    V  coins + exit    N  minimap    M  map    O+P  off"
+            : "DEBUG    Space  bhop    Ctrl  crouch    B  noclip    RMB  zoom    V  coins + exit    N  minimap    M  map    O+P  off", hintStyle);
     }
 
     void OnDisable()

@@ -678,8 +678,30 @@ public static class MazeDecorMount
                 if (covered[y * gw + x]) return y;
             return 0;
         }
-        int xe = Mathf.Min(x1, x0 + bandX + 1), xm = (x0 + x1) / 2;
-        archRise = Mathf.Max(0, top(xm) - top(xe)) * HoleCell;
+        // Fit the circular head to both shoulders of the scan. Reading one
+        // column inboard of the jamb underestimates the drop at the spring.
+        // For each sample solve x² + (R - drop)² = R², then extend that
+        // circle to the edge of the frame. Ignore missing cells and outliers.
+        int xm = (x0 + x1) / 2;
+        float half = r.width * 0.5f;
+        int crown = top(xm);
+        var rises = new List<float>();
+        for (int x = x0 + 1; x < x1; x++)
+        {
+            float dx = Mathf.Abs((x + 0.5f) * HoleCell - half);
+            if (dx < half * 0.65f || dx >= half) continue;
+            float drop = (crown - top(x)) * HoleCell;
+            if (drop <= 0f || drop >= dx) continue;
+            float radius = (dx * dx + drop * drop) / (2f * drop);
+            if (radius < half) continue;
+            float rise = radius - Mathf.Sqrt(radius * radius - half * half);
+            rises.Add(rise);
+        }
+        if (rises.Count > 0)
+        {
+            rises.Sort();
+            archRise = rises[Mathf.FloorToInt(0.9f * (rises.Count - 1))];
+        }
 
         float fx0 = wMin + x0 * HoleCell, fx1 = Mathf.Min(wMin + (x1 + 1) * HoleCell, wMin + r.width);
         float fy0 = yMin + y0 * HoleCell, fy1 = Mathf.Min(yMin + (y1 + 1) * HoleCell, yMin + r.height);
@@ -1114,8 +1136,17 @@ public partial class MazeCityGenerator
         Rect frame = MazeDecorMount.FrameRect(probe, m, out rise);
         p.depthIsX = m.depthIsX;
         p.archRise = rise;
-        // an arched model keeps its whole box (its top is the arch); the others only the frame (no sills, brackets, beams)
+        // Seat the curved reveal slightly over the scanned frame. Both the
+        // shell opening and its dressing use these same frame bounds.
         p.frame = p.arched ? new Rect(m.depthIsX ? m.bounds.min.z : m.bounds.min.x, m.bounds.min.y, m.width, m.height) : frame;
+        if (p.arched && rise > 0.03f)
+        {
+            var seat = p.frame;
+            seat.xMin += 0.009f;
+            seat.xMax -= 0.009f;
+            seat.yMax -= 0.012f;
+            p.frame = seat;
+        }
         int fills = MazeDecorMount.FillHoles(probe, m);   // dark backing behind open panes and broken wood (Editor only)
         probe.transform.SetParent(templates, false);
         p.template = probe;
@@ -1558,12 +1589,12 @@ public partial class MazeCityGenerator
                     // the door is set into the wall; an arched portal gets a hole up to the top of its arch (the fan light)
                     Vector3 doorPoint = DecorPoint(s, u + doorShift, c.y0);
                     bool shopDoor = sp != null && sp.shopA >= 0;
-                    bool arch = fc != null && !shopDoor && FPortalArch(fc, door);
                     float reveal = shopDoor ? ShopReveal : DoorReveal(fc);
                     Bounds df = DecorFrameBounds(door, doorPoint, s.normal, true);
                     float holeW = (s.xFace ? df.size.z : df.size.x) - 2f * OpeningInset;
                     // Keep the 26 cm arch stones below the belt course.
-                    if (arch && df.max.y - c.y0 + holeW * 0.5f + 0.48f > groundFloorHeight) arch = false;
+                    bool arch = fc != null && !shopDoor && df.max.y - c.y0 + holeW * 0.5f + 0.48f <= groundFloorHeight
+                                && FPortalArch(fc, si, bay);
                     float extra = arch ? 0.02f + holeW * 0.5f : 0f;
                     bool doorIn = PlaceInWall(index, s, door, doorPoint, df, reveal, sp != null ? sp.dg0 : 0f, true, true, extra, Group());
                     c.nDoor++;

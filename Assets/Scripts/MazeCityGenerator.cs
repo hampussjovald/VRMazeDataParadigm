@@ -1011,7 +1011,8 @@ public partial class MazeCityGenerator : MonoBehaviour
 
     // Kerb along a path (a straight edge or an arc). pts are on the road face at ground level, acr points from the
     // road face towards the pavement. Stones are cut to random lengths with a small joint between them.
-    GameObject BuildKerbPath(string name, Transform parent, List<Vector3> pts, List<Vector3> acr, System.Random srng)
+    GameObject BuildKerbPath(string name, Transform parent, List<Vector3> pts, List<Vector3> acr, System.Random srng,
+                             bool trimChannelEnds = false)
     {
         float k = kerbWidth;
         float yb = -0.03f;                                  // buried a little below the asphalt
@@ -1171,13 +1172,16 @@ public partial class MazeCityGenerator : MonoBehaviour
         // Granite channel stones. The centre drains slightly lower than the
         // street lip. Rolled edges bed into the asphalt on both straight and
         // curved runs. Keep the existing paving, granite and road materials.
-        int setts = Mathf.Max(1, Mathf.RoundToInt(total / 0.34f));
         float gutter = np > 2 ? Mathf.Min(0.18f, total * 0.32f) : 0.18f;
+        // Stop the transverse channel at the two existing street channels.
+        float margin = trimChannelEnds ? gutter : 0f;
+        float run = total - 2f * margin;
+        int setts = Mathf.Max(1, Mathf.RoundToInt(run / 0.34f));
         var cuts = new List<float>(np + 4);
         for (int i = 0; i < setts; i++)
         {
-            float start = i * total / setts + 0.0025f;
-            float stop = (i + 1) * total / setts - 0.0025f;
+            float start = margin + i * run / setts + 0.0025f;
+            float stop = margin + (i + 1) * run / setts - 0.0025f;
             float high = 0.011f + 0.0015f * Mathf.Sin(i * 5.32f + pts[0].x + pts[0].z);
             cuts.Clear();
             cuts.Add(start); cuts.Add(start + 0.008f);
@@ -1445,8 +1449,7 @@ public partial class MazeCityGenerator : MonoBehaviour
         goal.name = "Goal";
         goal.transform.SetParent(root, false);
         goal.transform.localPosition = pos + Vector3.up * 0.02f;
-        float exitRoad = GoalOut.y != 0 ? sizeX[GoalTile.x] : sizeZ[GoalTile.y];   // width of the exit street
-        float goalSize = Mathf.Clamp(exitRoad * 0.6f, 2.5f, 6f);
+        float goalSize = GoalDiameter;
         goal.transform.localScale = new Vector3(goalSize, 0.02f, goalSize);
         goal.GetComponent<Renderer>().sharedMaterial = goalMaterial;
 
@@ -1485,36 +1488,43 @@ public partial class MazeCityGenerator : MonoBehaviour
         }
     }
 
-    // The exit road ends in a building, so it is a dead-end alley and there is nothing to walk out into.
+    // The exit tile is a road, so CreateBlock never put a pavement or a
+    // foundation under this house. Bridge the two footways at the doorstep.
     void CreateExitWall(Transform parent)
     {
-        if (!realisticScale || exitIsLot) return;   // normally the exit building is a lot with a facade (MakeExitLot); this slab is the fallback
+        if (!realisticScale) return;
+        Lot lot = ExitFootprint(out float face, out float landing);
+        Vector3 centre = new Vector3((lot.xa + lot.xb) * 0.5f, 0f, (lot.za + lot.zb) * 0.5f);
+        Vector3 footprint = new Vector3(lot.xb - lot.xa, 0f, lot.zb - lot.za);
+        var foundation = CreateBox("ExitFoundation", parent,
+            centre + Vector3.up * ((sidewalkHeight - 0.03f) * 0.5f),
+            footprint + Vector3.up * (sidewalkHeight + 0.03f),
+            kerbMaterial != null ? kerbMaterial : sidewalkMaterial, kerbTextureMetres);
+        Tag(foundation, "ExitWall", AOICategory.Building, GoalTile);
 
-        float gap = GoalOut.y != 0 ? swX[GoalTile.x] : swZ[GoalTile.y];             // the footways beside the road
-        float h = groundFloorHeight + 4f * floorHeight + roofAllowance;              // five storeys
-        float x0 = xs[GoalTile.x], x1 = xs[GoalTile.x + 1], z0 = zs[GoalTile.y], z1 = zs[GoalTile.y + 1];
-        // As deep as a building, but never more than a quarter of the exit road, so the goal in the middle stays free
-        float along = GoalOut.y != 0 ? z1 - z0 : x1 - x0;
-        float thick = Mathf.Min(buildingDepth, along * 0.25f);
-        float bx0, bx1, bz0, bz1;
-        if (GoalOut.y != 0)
+        Vector3 across = new Vector3(GoalOut.x, 0f, GoalOut.y);
+        Vector3 along = GoalOut.y != 0 ? Vector3.right : Vector3.forward;
+        Vector3 edge = TilePos(GoalTile.x, GoalTile.y) + across * (face - landing);
+        float kw = buildKerbs && kerbMaterial != null && kerbWidth < landing - 0.1f ? kerbWidth : 0f;
+        Vector3 run = GoalOut.y != 0 ? Vector3.forward : Vector3.right;
+        var walk = CreateBox("ExitLanding", parent,
+            edge + across * ((landing + kw) * 0.5f) + Vector3.up * (sidewalkHeight * 0.5f),
+            along * ExitRoadWidth + run * (landing - kw) + Vector3.up * sidewalkHeight,
+            sidewalkMaterial, sidewalkTextureMetres, kerbMaterial, kerbTextureMetres);
+        Tag(walk, walk.name, AOICategory.Sidewalk, GoalTile);
+        if (kw > 0f)
         {
-            bx0 = x0 - gap; bx1 = x1 + gap;
-            if (GoalOut.y > 0) { bz1 = z1; bz0 = z1 - thick; }
-            else { bz0 = z0; bz1 = z0 + thick; }
-        }
-        else
-        {
-            bz0 = z0 - gap; bz1 = z1 + gap;
-            if (GoalOut.x > 0) { bx1 = x1; bx0 = x1 - thick; }
-            else { bx0 = x0; bx1 = x0 + thick; }
+            Vector3 end = along * (ExitRoadWidth * 0.5f);
+            var curb = BuildKerbPath("ExitKerb", parent, new List<Vector3> { edge - end, edge + end },
+                new List<Vector3> { across, across }, new System.Random(seed), trimChannelEnds: true);
+            if (curb != null) Tag(curb, walk.name, AOICategory.Sidewalk, GoalTile);
         }
 
+        if (exitIsLot) return;
+        float h = groundFloorHeight + 4f * floorHeight + roofAllowance;
         Material mat = runtimeBuildingMats[(GoalTile.x + GoalTile.y) % runtimeBuildingMats.Count];
-        var wall = CreateBox("ExitWall", parent,
-            new Vector3((bx0 + bx1) * 0.5f, sidewalkHeight + h * 0.5f, (bz0 + bz1) * 0.5f),
-            new Vector3(bx1 - bx0, h, bz1 - bz0),
-            mat, buildingTextureMetres);
+        var wall = CreateBox("ExitWall", parent, centre + Vector3.up * (sidewalkHeight + h * 0.5f),
+            footprint + Vector3.up * h, mat, buildingTextureMetres);
         Tag(wall, "ExitWall", AOICategory.Building, GoalTile);
     }
 

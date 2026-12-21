@@ -1225,7 +1225,17 @@ public partial class MazeCityGenerator
         float rise = arched ? Mathf.Min(archRise, w * 0.5f) : 0f;
         bool curved = rise > 0.03f;
         if (reveal > 0f)
-            FSill(m, s, u0 - 0.02f, u1 + 0.02f, y0, -reveal + 0.035f, dg + 0.05f);
+        {
+            // Thin sheet over the 8 mm reveal bevel, then a short fall
+            // outside the wall and a folded drip against the stone seat.
+            float rear = -reveal + 0.01f, nose = dg + 0.045f;
+            FCutTrim(m, FZinc, s, u0 + 0.0015f, u1 - 0.0015f, 0f, y0,
+                new Vector2(rear, 0.013f), new Vector2(dg, 0.009f),
+                new Vector2(nose - 0.003f, -0.003f), new Vector2(nose - 0.003f, -0.013f),
+                new Vector2(nose, -0.013f), new Vector2(nose, -0.001f),
+                new Vector2(nose - 0.002f, 0.001f), new Vector2(dg, 0.012f),
+                new Vector2(rear, 0.016f));
+        }
         if (curved) FArchHead(fc, s, u0, u1, y1, rise, dg, reveal, onBase);
         if (fc.style == FStyle.Modern)
         {
@@ -1233,7 +1243,7 @@ public partial class MazeCityGenerator
             return;
         }
         float sw = w + 0.24f;
-        float sTop = reveal > 0f ? y0 - 0.03f : y0 + 0.005f;   // under the metal sill, or right under the frame
+        float sTop = reveal > 0f ? y0 - 0.005f : y0 + 0.005f;
         if (!door)
         {
             // A sloped stone stool with a projecting nose and recessed drip.
@@ -1336,9 +1346,13 @@ public partial class MazeCityGenerator
                 new Vector2(0.109f,0.009f), new Vector2(0.109f,0.037f),
                 new Vector2(0,0.069f));
         }
-        FCutTrim(m, FZinc, s, u0 - 0.078f, u1 + 0.078f, 0f, y0,
-            new Vector2(0,-0.064f), new Vector2(0.052f,-0.064f),
-            new Vector2(0.061f,-0.052f), new Vector2(0.061f,-0.030f), new Vector2(0,-0.030f));
+        // Tuck the backing against the boards behind the thin drip.
+        FCutTrim(m, FZinc, s, u0 - 0.062f, u1 + 0.062f, 0f, y0,
+            new Vector2(0,-0.055f), new Vector2(FCladDepth + 0.003f,-0.055f),
+            new Vector2(FCladDepth + 0.003f,-0.004f), new Vector2(0,-0.004f));
+        FCutTrim(m, FZinc, s, u0 + 0.002f, u1 - 0.002f, 0f, y0,
+            new Vector2(0.024f,-0.009f), new Vector2(0.073f,-0.009f),
+            new Vector2(0.073f,-0.005f), new Vector2(0.024f,-0.005f));
     }
 
     // The shell and its dressing must sample the same curve.
@@ -1586,6 +1600,15 @@ public partial class MazeCityGenerator
         FExtrudeEx(m, FStone, s, tread, u0 - 0.25f, u1 + 0.25f, true, true, true, false,
                    wornStep: fc.style != FStyle.Modern);
         if (reveal > 0f) FBoxX(m, FStone, s, u0 - 0.02f, u1 + 0.02f, y0, y0 + 0.014f, -reveal - 0.01f, dg, false, false, false, true);
+        if (reveal > 0f && !arch)
+        {
+            // Return the lintel into the recess and seat it over the cut
+            // edge of the wooden head, including the bevel in the shell.
+            FCutTrim(m, FTrim, s, u0, u1, 0f, yTop,
+                new Vector2(-reveal - 0.012f, -0.032f), new Vector2(dg + 0.016f, -0.032f),
+                new Vector2(dg + 0.023f, -0.025f), new Vector2(dg + 0.023f, 0.009f),
+                new Vector2(-reveal - 0.012f, 0.009f));
+        }
         if (simple)
         {
             FJamb(m, s, u0, -0.14f, y0 + 0.101f, yTop, dg, 0.075f, false);
@@ -1640,7 +1663,7 @@ public partial class MazeCityGenerator
                 FArchReturn(m, FTrim, s, pts, cen, 0f, dg, 0f, -1f);
             }
             FArchGlass(m, s, pts, cen, dDoor);
-            FBoxX(m, FMetal, s, u0 - 0.01f, u1 + 0.01f, yTop - 0.01f, ySp + 0.05f, dDoor - 0.02f, dDoor + 0.05f, false, false, true, true);
+            FBoxX(m, FMetal, s, u0 - 0.01f, u1 + 0.01f, yTop - 0.032f, ySp + 0.05f, dDoor - 0.042f, dDoor + 0.05f, false, false, true, true);
             FArchBand(m, FMetal, s, pts, cen, -0.05f, dDoor - 0.02f, dDoor + 0.04f);
             for (int i = 1; i < 4; i++)
             {
