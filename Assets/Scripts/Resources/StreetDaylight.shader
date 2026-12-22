@@ -74,6 +74,7 @@ Shader "City/StreetDaylight"
             float4x4 _CityWorldToLocal;
             float4 _CityBounds;
             float4 _CityHaze; // density per metre, start distance, strength
+            float4 _CityWeather; // x: strength of the weathering (Look Weathering)
 
             // Aerial perspective: far surfaces take on the colour of the sky low above the
             // horizon in their direction. The sky map is the scene's own, so the haze always
@@ -276,6 +277,7 @@ Shader "City/StreetDaylight"
                     #else
                         float4 shelter = patina;
                     #endif
+                    half weather = (half)_CityWeather.x;
 
                     // Lookup in generator metres, independent of screen position and eye.
                     // Project bays onto their host facade to keep the stone courses lit together.
@@ -363,10 +365,30 @@ Shader "City/StreetDaylight"
                             surface.albedo *= lerp(half3(1,1,1), half3(0.71,0.69,0.65), damp);
                         #endif
                     #endif
+                    #if defined(CITY_PLASTER) || defined(CITY_BRICK) || defined(CITY_STONE)
+                        // Weathering seen from the street, on the upright faces. The paint
+                        // and the stone are not one even colour (broad patches of 5 to 10 m),
+                        // rain washes dirt down the walls in long faint runs, and splashes
+                        // and street dust darken the lowest storey with a ragged top edge.
+                        // Every feature is 0.6 m or more across: steady in the distance.
+                        UNITY_BRANCH if (weather > 0.001h)
+                        {
+                            float alongWall = dot(pos.xz, float2(-n.z, n.x));
+                            half upright = 1.0h - saturate(abs(n.y) * 1.5h);
+                            half tint = CityNoise(float2(alongWall * 0.13, p.y * 0.09) + pos.xz * 0.02) - 0.5h;
+                            half runs = smoothstep(0.52h, 0.92h, CityNoise(float2(alongWall * 1.7 + 3.1, p.y * 0.11)));
+                            half reach = 2.4h + 0.9h * CityNoise(float2(alongWall * 0.55, 7.3));
+                            half grime = 1.0h - smoothstep(0.2h, reach, p.y);
+                            half dirt = saturate(runs * 0.5h + grime * 0.8h) * upright * weather;
+                            surface.albedo *= 1.0h + tint * 0.12h * weather;
+                            surface.albedo *= lerp(half3(1,1,1), half3(0.82h, 0.79h, 0.75h), saturate(dirt));
+                            surface.smoothness *= 1.0h - 0.3h * saturate(grime * upright * weather);
+                        }
+                    #endif
                     #if defined(CITY_ROOF) || defined(CITY_TILE)
-                        // Weather on the roofing. Broad patches break the repeat of the
-                        // texture and vary the sheen; rain leaves streaks down the slope,
-                        // darkest towards the eave; the top of a slope is a little chalky.
+                        // Weather on the roofing, kept faint: broad patches break the repeat
+                        // of the texture and vary the sheen a little, rain leaves light
+                        // streaks down the slope towards the eave.
                         float2 downhill = n.xz;
                         float run = dot(downhill, downhill);
                         float2 eaveDir = run > 0.0001 ? float2(-downhill.y, downhill.x) * rsqrt(run) : float2(1.0, 0.0);
@@ -376,18 +398,9 @@ Shader "City/StreetDaylight"
                                    + CityNoise(pos.xz * 1.37 + float2(3.7, 41.9)) * 0.35h;
                         half streak = CityNoise(float2(across * 2.3, pos.y * 0.37 + 11.7));
                         streak = smoothstep(0.45h, 0.95h, streak) * (1.0h - rise) * (1.0h - rise);
-                        half3 roofing = surface.albedo * (0.9h + 0.2h * blotch);
-                        roofing *= 1.0h - 0.22h * streak;
-                        surface.smoothness = saturate(surface.smoothness * (0.75h + 0.5h * blotch) - 0.08h * rise);
-                        #if defined(CITY_TILE)
-                            // Old clay carries lichen: pale grey-green patches, more of
-                            // them on the lower courses where the tiles stay damp.
-                            half lichen = CityNoise(pos.xz * 0.93 + float2(29.1, 7.7)) * 0.7h
-                                        + CityNoise(pos.xz * 3.1 + float2(5.3, 19.4)) * 0.3h;
-                            lichen = smoothstep(0.62h, 0.82h, lichen + 0.12h * (1.0h - rise));
-                            roofing = lerp(roofing, half3(0.36h, 0.37h, 0.30h), lichen * 0.55h);
-                            surface.smoothness *= 1.0h - 0.6h * lichen;
-                        #endif
+                        half3 roofing = surface.albedo * (1.0h + (0.08h * blotch - 0.04h) * weather);
+                        roofing *= 1.0h - saturate(0.1h * streak * weather);
+                        surface.smoothness = saturate(surface.smoothness * (1.0h + (0.2h * blotch - 0.1h) * weather));
                         surface.albedo = roofing;
                     #endif
                     #if defined(CITY_STONE)
@@ -397,11 +410,11 @@ Shader "City/StreetDaylight"
                         half3 broadA = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv * 0.21 + float2(0.71, 0.29)).rgb;
                         half3 broadB = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv * 0.083 + float2(0.13, 0.57)).rgb;
                         half tone = clamp(dot(broadA - broadB, half3(0.25h, 0.6h, 0.15h)) * 1.3h, -0.1h, 0.1h);
-                        surface.albedo *= 1.0h + tone;
+                        surface.albedo *= 1.0h + tone * min(weather, 1.0h);
                         half top = smoothstep(0.55h, 0.9h, n.y);
                         half dust = CityNoise(pos.xz * 1.9 + pos.y * 0.7) * 0.6h + 0.4h;
-                        surface.albedo *= 1.0h - 0.24h * top * dust;
-                        surface.smoothness *= 1.0h - 0.5h * top;
+                        surface.albedo *= 1.0h - saturate(0.24h * top * dust * weather);
+                        surface.smoothness *= 1.0h - saturate(0.5h * top * weather);
                     #endif
                     // When a single pixel covers several normal directions, widen
                     // the highlight instead of letting it flash between frames.

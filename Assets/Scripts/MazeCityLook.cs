@@ -64,6 +64,8 @@ public partial class MazeCityGenerator
     public bool lookReflections = true;
     [Tooltip("Aerial perspective with Street Lighting: how much of the colour of the sky low above the horizon a building 100 m away takes on. It starts 15 m from the eye, so the streets around you do not change. Adjustable during play. 0 = none.")]
     [Range(0f, 0.25f)] public float lookHaze = 0.06f;
+    [Tooltip("Weathering with Street Lighting: dirt on the lowest storey, faint rain runs down the walls, broad patches in the paint and stone, dust on sills, faint patches on the roofs. Only ever darker or lighter by a few per cent. Adjustable during play. 0 = clean as before.")]
+    [Range(0f, 2f)] public float lookWeathering = 1f;
 
     [Tooltip("Estimate sky visibility from the generated buildings. Off uses standard URP Lit shading.")]
     public bool streetLighting = true;
@@ -87,7 +89,7 @@ public partial class MazeCityGenerator
     static readonly Quaternion CitySun = Quaternion.Euler(43f, -34f, 0f);
     Texture2D streetSky, streetBounce, streetDirection;
     Texture3D streetHorizon, streetIndirect;
-    Vector4 appliedGlass, appliedIndirect, appliedHaze;
+    Vector4 appliedGlass, appliedIndirect, appliedHaze, appliedWeather;
     const float HazeStart = 15f;   // metres from the eye before the haze begins (StreetDaylight CityHaze)
     const int StreetDirections = 24;
     const int HorizonSlices = StreetDirections / 2;
@@ -99,13 +101,17 @@ public partial class MazeCityGenerator
         var indirect = new Vector4(indirectLighting, bounceStrength, 0f, 0f);
         float hazeAt100 = Mathf.Clamp(lookHaze, 0f, 0.9f);
         var haze = hazeAt100 > 0f ? new Vector4(-Mathf.Log(1f - hazeAt100) / (100f - HazeStart), HazeStart, 1f, 0f) : Vector4.zero;
-        if ((settings == appliedGlass && indirect == appliedIndirect && haze == appliedHaze) || Shader.GetGlobalTexture("_CitySky") != streetSky) return;
+        var weather = new Vector4(Mathf.Max(0f, lookWeathering), 0f, 0f, 0f);
+        if ((settings == appliedGlass && indirect == appliedIndirect && haze == appliedHaze && weather == appliedWeather) ||
+            Shader.GetGlobalTexture("_CitySky") != streetSky) return;
         Shader.SetGlobalVector("_CityGlassSettings", settings);
         Shader.SetGlobalVector("_CityIndirectSettings", indirect);
         Shader.SetGlobalVector("_CityHaze", haze);
+        Shader.SetGlobalVector("_CityWeather", weather);
         appliedGlass = settings;
         appliedIndirect = indirect;
         appliedHaze = haze;
+        appliedWeather = weather;
     }
 
     readonly Dictionary<Material, Material> streetMaterials = new Dictionary<Material, Material>();
@@ -136,8 +142,9 @@ public partial class MazeCityGenerator
                 Shader.SetGlobalVector("_CityGlassSettings", Vector4.zero);
                 Shader.SetGlobalVector("_CityIndirectSettings", Vector4.zero);
                 Shader.SetGlobalVector("_CityHaze", Vector4.zero);
+                Shader.SetGlobalVector("_CityWeather", Vector4.zero);
             }
-            appliedGlass = appliedIndirect = appliedHaze = Vector4.zero;
+            appliedGlass = appliedIndirect = appliedHaze = appliedWeather = Vector4.zero;
             if (Shader.GetGlobalTexture("_CityIndirect") == streetIndirect) Shader.SetGlobalTexture("_CityIndirect", null);
             Destroy(streetIndirect);
             streetIndirect = null;
@@ -549,20 +556,16 @@ public partial class MazeCityGenerator
                     if (streetSky == null) continue;
                     copy = new Material(source) { shader = shader, name = source.name + " (street)" };
                     copy.shaderKeywords = System.Array.Empty<string>();
-                    if (source == facadeGlassMaterial || source == fGlass || source.name == "DecorGlass")
-                    {
-                        copy.EnableKeyword("CITY_GLASS");
-                        // Light goes through glass: a pane throws no shadow into its room, and the
-                        // shadow maps no longer draw the glass of every window in range.
-                        copy.SetShaderPassEnabled("ShadowCaster", false);
-                    }
+                    // The glass keeps its shadow: the buildings are hollow, and without it the sun
+                    // shines in through one window and out of another onto the street.
+                    if (source == facadeGlassMaterial || source == fGlass || source.name == "DecorGlass") copy.EnableKeyword("CITY_GLASS");
                     else if (source == roadMaterial) copy.EnableKeyword("CITY_ROAD");
                     else if (source == sidewalkMaterial) copy.EnableKeyword("CITY_PAVING");
                     else if (source.name.StartsWith("Facade_Brick")) copy.EnableKeyword("CITY_BRICK");
                     else if (source.name.StartsWith("Facade_Plaster")) copy.EnableKeyword("CITY_PLASTER");
                     else if (source == runtimeFlatRoof || runtimeRoofMats.Contains(source))
                     {
-                        // Weathered roofing: patches, rain streaks to the eave, lichen on clay
+                        // Roofing: faint patches against the repeat of the texture, rain streaks to the eave
                         int roofing = runtimeRoofMats.IndexOf(source);
                         copy.EnableKeyword(roofing >= 0 && roofTileIdx.Contains(roofing) ? "CITY_TILE" : "CITY_ROOF");
                     }
