@@ -4,7 +4,8 @@ using UnityEngine;
 // Facade details, part 3: what stands on the roofs (see MazeCityFacades.cs and MazeCityFacadePlan.cs).
 //   - dormers (takkupor) on gable, hip and mansard roofs: a small gable roof with a window model in its front wall, standing
 //     over a window bay of the wall below;
-//   - the zinc top storey (indragen vaning) of a modern building with a flat roof.
+//   - the zinc top storey (indragen vaning) of a modern building with a flat roof;
+//   - the roof safety gear (takskydd) over the streets: snow guards along the eave and a roof ladder up to the ridge.
 // The roof shapes come from MazeCityRoofs.cs (RoofInfo). The shells are in the roof mesh of the building, which stays on; the
 // windows and their sills and lintels are part of the Decor group and go off with the other windows.
 public partial class MazeCityGenerator
@@ -162,5 +163,181 @@ public partial class MazeCityGenerator
                 c.nWin++;
             }
         }
+    }
+
+    // =====================================================================
+    // Roof safety gear (takskydd), as Swedish roofs over a street have it
+    // =====================================================================
+
+    const float GearGuardUp = 0.18f;    // the snow guard stands this far up the slope from the eave line, over the wall
+    const float GearLadderHalf = 0.2f;  // half the width of a roof ladder (rail centres)
+    const float GearRail = 0.095f;      // height of the ladder above the roofing (clear of the standing seams)
+    const float GearRungStep = 0.29f;
+
+    // Snow guards (rorsnorasskydd: two round bars on flat brackets) along the eave of every pitched slope over a street,
+    // and a roof ladder (takstege) from the guard to the ridge on that slope, beside the chimney when there is one. Black
+    // steel like the railings. Thin parts, so they are a mesh of their own that is switched off beyond Roof Gear Cull
+    // Distance and casts no shadow. Runs on the worker thread with the other details; no colliders.
+    void FRoofGear(FacadeCtx fc)
+    {
+        RoofInfo ri = fc.roof;
+        FMesh m = fc.mg;
+        if (ri == null || m == null) return;
+        if (ri.kind != RoofKind.Gable && ri.kind != RoofKind.Hip && ri.kind != RoofKind.Mono) return;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float tanphi, run;
+            if (ri.kind == RoofKind.Mono)
+            {
+                if (side != (ri.monoRise >= 0f ? -1 : 1)) continue;   // the eave is on the low side
+                run = 2f * ri.hw;
+                tanphi = Mathf.Abs(ri.monoRise) / Mathf.Max(0.5f, run);
+            }
+            else
+            {
+                run = ri.hw;
+                tanphi = ri.rise / Mathf.Max(0.5f, run);
+            }
+            if (tanphi < 0.25f || tanphi > 1.6f) continue;   // snow does not slide off, or too steep to stand on
+            if (!FEaveStreet(fc, ri, side)) continue;
+
+            float sd = side;
+            Vector3 along = FRD(ri, 1f, 0f, 0f);
+            Vector3 upSlope = FRD(ri, 0f, tanphi, -sd).normalized;
+            Vector3 normal = FRD(ri, 0f, 1f, sd * tanphi).normalized;
+            float slopeLength = run * Mathf.Sqrt(1f + tanphi * tanphi);
+            Vector3 eave = FRP(ri, 0f, ri.yb, sd * ri.hw);
+            Vector3 Surface(float s, float a) => eave + along * s + upSlope * a;   // a = metres up the slope from the eave line
+
+            // Snow guard: brackets every 0.9 m, the two bars on their upper side
+            float inset = GearGuardUp / Mathf.Sqrt(1f + tanphi * tanphi);
+            float half = ri.kind == RoofKind.Hip ? ri.hl - inset - 0.2f : ri.hl - 0.22f;
+            if (half > 0.6f)
+            {
+                int brackets = Mathf.Max(2, Mathf.RoundToInt(2f * half / 0.9f) + 1);
+                for (int b = 0; b < brackets; b++)
+                {
+                    float s = Mathf.Lerp(-half, half, b / (float)(brackets - 1));
+                    FGearBox(m, Surface(s, GearGuardUp) + normal * 0.08f, along, normal, upSlope, 0.004f, 0.09f, 0.016f);
+                }
+                for (int bar = 0; bar < 2; bar++)
+                {
+                    float h = bar == 0 ? 0.07f : 0.14f;
+                    Vector3 a0 = Surface(-half - 0.08f, GearGuardUp + 0.032f) + normal * h;
+                    Vector3 a1 = Surface(half + 0.08f, GearGuardUp + 0.032f) + normal * h;
+                    FGearTube(m, a0, a1, 0.016f, 6, true);
+                }
+            }
+
+            // Roof ladder: two flat rails on feet, round rungs every 29 cm
+            if (slopeLength < 2.5f) continue;
+            float sl = FLadderAt(fc, ri);
+            float lo = GearGuardUp + 0.16f;
+            float hi = slopeLength - (ri.kind == RoofKind.Mono ? 0.35f : 0.3f);
+            if (hi - lo < 1f) continue;
+            for (int r = -1; r <= 1; r += 2)
+            {
+                float sr = sl + r * GearLadderHalf;
+                FGearBox(m, Surface(sr, (lo + hi) * 0.5f) + normal * GearRail, along, normal, upSlope, 0.0125f, 0.0225f, (hi - lo) * 0.5f);
+                int feet = Mathf.Max(2, Mathf.CeilToInt((hi - lo) / 1.6f) + 1);
+                float footTop = GearRail - 0.0225f;
+                for (int f = 0; f < feet; f++)
+                {
+                    float a = Mathf.Lerp(lo + 0.12f, hi - 0.12f, f / (float)(feet - 1));
+                    FGearBox(m, Surface(sr, a) + normal * (footTop * 0.5f - 0.005f), along, normal, upSlope,
+                        0.01f, footTop * 0.5f + 0.01f, 0.02f);
+                }
+            }
+            int rungs = Mathf.FloorToInt((hi - lo - 0.1f) / GearRungStep);
+            for (int k = 0; k <= rungs; k++)
+            {
+                Vector3 c = Surface(sl, lo + 0.08f + k * GearRungStep) + normal * GearRail;
+                float reach = GearLadderHalf - 0.0125f;
+                FGearTube(m, c - along * reach, c + along * reach, 0.0125f, 6, false);
+            }
+        }
+    }
+
+    // Is the wall under the eave on this side of the ridge a street wall of the building (not a courtyard, not a party wall)?
+    bool FEaveStreet(FacadeCtx fc, RoofInfo ri, int side)
+    {
+        float eave = (ri.alongX ? ri.cz : ri.cx) + side * ri.hw;
+        for (int i = 0; i < fc.segs.Count; i++)
+        {
+            DecorSeg s = fc.segs[i];
+            if (s.xFace == ri.alongX || s.court) continue;
+            float facing = ri.alongX ? s.normal.z : s.normal.x;
+            if (facing * side > 0f && Mathf.Abs(s.plane - eave) < 0.05f) return true;
+        }
+        return false;
+    }
+
+    // Where the roof ladder stands along the ridge: beside the chimney nearest the middle (on its inner side, where the
+    // sweep climbs up), otherwise a little off the middle, a different side per house
+    static float FLadderAt(FacadeCtx fc, RoofInfo ri)
+    {
+        float reach = (ri.kind == RoofKind.Hip ? ri.ridgeHalf : ri.hl) - 0.55f;
+        if (reach <= 0f) return 0f;
+        if (ri.chimneys != null && ri.chimneys.Count > 0)
+        {
+            float c = ri.chimneys[0];
+            for (int i = 1; i < ri.chimneys.Count; i++)
+                if (Mathf.Abs(ri.chimneys[i]) < Mathf.Abs(c)) c = ri.chimneys[i];
+            return Mathf.Clamp(c + (c > 0f ? -0.8f : 0.8f), -reach, reach);
+        }
+        float offset = ((fc.index * 7) % 5 - 2) * 0.35f;
+        return Mathf.Clamp(offset, -reach, reach);
+    }
+
+    // A box with its own axes (unit vectors, square to each other) and half sizes, in the gear's metal
+    void FGearBox(FMesh m, Vector3 c, Vector3 ax, Vector3 ay, Vector3 az, float hx, float hy, float hz)
+    {
+        Vector3 x = ax * hx, y = ay * hy, z = az * hz;
+        Vector3 p000 = c - x - y - z, p100 = c + x - y - z, p110 = c + x + y - z, p010 = c - x + y - z;
+        Vector3 p001 = c - x - y + z, p101 = c + x - y + z, p111 = c + x + y + z, p011 = c - x + y + z;
+        FPoly(m, FMetal, new[] { p000, p100, p110, p010 }, -az);
+        FPoly(m, FMetal, new[] { p001, p101, p111, p011 }, az);
+        FPoly(m, FMetal, new[] { p000, p001, p011, p010 }, -ax);
+        FPoly(m, FMetal, new[] { p100, p101, p111, p110 }, ax);
+        FPoly(m, FMetal, new[] { p010, p110, p111, p011 }, ay);
+        FPoly(m, FMetal, new[] { p000, p100, p101, p001 }, -ay);
+    }
+
+    // A round bar from a to b with smooth sides, the ends capped when they are seen
+    void FGearTube(FMesh m, Vector3 a, Vector3 b, float radius, int segments, bool caps)
+    {
+        Vector3 axis = b - a;
+        float len = axis.magnitude;
+        if (len < 1e-4f || radius <= 0f || segments < 3) return;
+        axis /= len;
+        Vector3 u = Vector3.Cross(axis, Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+        Vector3 v = Vector3.Cross(u, axis);
+        List<int> list = m.tris[FMetal];
+        int start = m.v.Count;
+        var ringA = caps ? new Vector3[segments] : null;
+        var ringB = caps ? new Vector3[segments] : null;
+        for (int i = 0; i <= segments; i++)
+        {
+            float angle = 2f * Mathf.PI * i / segments;
+            Vector3 n = u * Mathf.Cos(angle) + v * Mathf.Sin(angle);
+            m.v.Add(a + n * radius);
+            m.v.Add(b + n * radius);
+            m.n.Add(n);
+            m.n.Add(n);
+            m.uv.Add(new Vector2(angle * radius, 0f));
+            m.uv.Add(new Vector2(angle * radius, len));
+            if (caps && i < segments)
+            {
+                ringA[i] = a + n * radius;
+                ringB[i] = b + n * radius;
+            }
+            if (i == 0) continue;
+            int k = start + 2 * i;
+            list.Add(k - 2); list.Add(k - 1); list.Add(k + 1);
+            list.Add(k - 2); list.Add(k + 1); list.Add(k);
+        }
+        if (!caps) return;
+        FPoly(m, FMetal, ringA, -axis);
+        FPoly(m, FMetal, ringB, axis);
     }
 }

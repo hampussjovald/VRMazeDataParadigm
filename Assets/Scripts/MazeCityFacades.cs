@@ -31,6 +31,8 @@ public partial class MazeCityGenerator
     public bool facadeDetailsEnabled = true;
     [Tooltip("Dormer windows on pitched roofs and the zinc top storey of modern buildings.")]
     public bool dormersEnabled = true;
+    [Tooltip("Roof safety gear as on Swedish roofs over a street: snow guards along the eave and a roof ladder up to the ridge (beside the chimney if there is one). Black steel, no colliders, switched off beyond Roof Gear Cull Distance.")]
+    public bool roofGearEnabled = true;
     [Tooltip("Cornices, window surrounds and balcony slabs: [0] cream stone (stone city, art nouveau), [1] sandstone (brick), [2] concrete (modern). Empty = plain colours.")]
     public Material[] facadeTrimMaterials;
     [Tooltip("The rusticated base of the ground floor, door steps and shop plinths. Empty = a plain stone colour.")]
@@ -55,7 +57,7 @@ public partial class MazeCityGenerator
     Material[] fTrim;
     Material[] fAwning;
     Material fStone, fMetal, fZinc, fGlass, fClad;
-    int facadeCount, facadeTris, facadeErkers, facadeBalconies, facadeShops, facadeDormers;
+    int facadeCount, facadeTris, facadeErkers, facadeBalconies, facadeShops, facadeDormers, roofGearTris;
 
     static Material FFallback(Color col, float smoothness, float metallic)
     {
@@ -76,6 +78,7 @@ public partial class MazeCityGenerator
         facadeBalconies = 0;
         facadeShops = 0;
         facadeDormers = 0;
+        roofGearTris = 0;
 
         Color[] trimColours = { new Color(0.86f, 0.83f, 0.74f), new Color(0.74f, 0.68f, 0.57f), new Color(0.66f, 0.67f, 0.66f) };
         fTrim = new Material[3];
@@ -107,7 +110,8 @@ public partial class MazeCityGenerator
     void LogFacades()
     {
         Debug.Log("[MazeCity] facades: " + facadeCount + " buildings, " + (facadeTris / 3) + " triangles, " + facadeErkers + " bay windows, "
-                  + facadeBalconies + " balconies, " + facadeShops + " shopfronts, " + facadeDormers + " dormers");
+                  + facadeBalconies + " balconies, " + facadeShops + " shopfronts, " + facadeDormers + " dormers, "
+                  + roofGearParts.Count + " roofs with snow guards and ladders (" + (roofGearTris / 3) + " triangles)");
     }
 
     // =====================================================================
@@ -123,9 +127,10 @@ public partial class MazeCityGenerator
 
         public WallChart[] charts;
         public List<Vector4> wear;
+        public List<Vector4> tangents;   // made on the worker thread (FTangents)
         public FMesh Reset()
         {
-            v.Clear(); n.Clear(); uv.Clear(); wear?.Clear();
+            v.Clear(); n.Clear(); uv.Clear(); wear?.Clear(); tangents?.Clear();
             foreach (var t in tris) t.Clear();
             charts = null;
             return this;
@@ -148,6 +153,52 @@ public partial class MazeCityGenerator
         public FMesh()
         {
             for (int i = 0; i < FSlots; i++) tris[i] = new List<int>(128);
+        }
+    }
+
+    // The normal-map tangents of a facade mesh, with the geometry on the worker thread: summed per vertex from the UV
+    // directions of its triangles, then made square to the normal; w is the side the V direction lies on.
+    static void FTangents(FMesh m)
+    {
+        if (m == null) return;
+        int count = m.v.Count;
+        if (m.tangents == null) m.tangents = new List<Vector4>(count);
+        else m.tangents.Clear();
+        if (count == 0 || m.uv.Count != count || m.n.Count != count) return;
+        var tan = new Vector3[count];
+        var bit = new Vector3[count];
+        for (int s = 0; s < FSlots; s++)
+        {
+            List<int> list = m.tris[s];
+            for (int k = 0; k + 2 < list.Count; k += 3)
+            {
+                int i0 = list[k], i1 = list[k + 1], i2 = list[k + 2];
+                Vector3 p0 = m.v[i0];
+                Vector3 e1 = m.v[i1] - p0, e2 = m.v[i2] - p0;
+                Vector2 w0 = m.uv[i0];
+                Vector2 t1 = m.uv[i1] - w0, t2 = m.uv[i2] - w0;
+                float det = t1.x * t2.y - t2.x * t1.y;
+                if (Mathf.Abs(det) < 1e-12f) continue;
+                float r = 1f / det;
+                Vector3 sdir = (e1 * t2.y - e2 * t1.y) * r;
+                Vector3 tdir = (e2 * t1.x - e1 * t2.x) * r;
+                tan[i0] += sdir; tan[i1] += sdir; tan[i2] += sdir;
+                bit[i0] += tdir; bit[i1] += tdir; bit[i2] += tdir;
+            }
+        }
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 nn = m.n[i];
+            Vector3 tt = tan[i] - nn * Vector3.Dot(nn, tan[i]);
+            float len = tt.magnitude;
+            if (len < 1e-9f)
+            {
+                tt = Vector3.Cross(nn, Mathf.Abs(nn.y) < 0.99f ? Vector3.up : Vector3.right);   // no UV direction: any
+                len = tt.magnitude;
+            }
+            tt = len > 1e-12f ? tt / len : Vector3.right;
+            float w = Vector3.Dot(Vector3.Cross(nn, tt), bit[i]) < 0f ? -1f : 1f;
+            m.tangents.Add(new Vector4(tt.x, tt.y, tt.z, w));
         }
     }
 
@@ -2289,9 +2340,9 @@ public partial class MazeCityGenerator
                 void Collar(float level, float radius, float h)
                 {
                     Vector3 p = c + Vector3.up * level;
-                    FTube(m, FMetal, p, h, radius, 16);
-                    FRing(m, FMetal, p, 0.024f, radius, false, 16);
-                    FRing(m, FMetal, p + Vector3.up * h, 0.024f, radius, true, 16);
+                    FTube(m, FMetal, p, h, radius, 12);
+                    FRing(m, FMetal, p, 0.024f, radius, false, 12);
+                    FRing(m, FMetal, p + Vector3.up * h, 0.024f, radius, true, 12);
                 }
                 Collar(0.054f, 0.039f, 0.016f);
                 if (!modern)
@@ -2302,13 +2353,14 @@ public partial class MazeCityGenerator
             }
             else
             {
-                FTube(m, FMetal, c + Vector3.up * 0.09f, height - 0.115f, modern ? 0.009f : 0.011f, 12);
+                // Eight sides on a 2 cm bar: under half a pixel from the street, a third fewer triangles
+                FTube(m, FMetal, c + Vector3.up * 0.09f, height - 0.115f, modern ? 0.009f : 0.011f, 8);
                 if (!modern && !ornate && i % 3 == 0)
                 {
                     Vector3 p = c + Vector3.up * (height * 0.56f);
-                    FTube(m, FMetal, p, 0.064f, 0.02f, 12);
-                    FRing(m, FMetal, p, 0.011f, 0.02f, false, 12);
-                    FRing(m, FMetal, p + Vector3.up * 0.064f, 0.011f, 0.02f, true, 12);
+                    FTube(m, FMetal, p, 0.064f, 0.02f, 8);
+                    FRing(m, FMetal, p, 0.011f, 0.02f, false, 8);
+                    FRing(m, FMetal, p + Vector3.up * 0.064f, 0.011f, 0.02f, true, 8);
                 }
             }
             if (ornate && i < n && Mathf.Abs(2 * i + 1 - n) % 4 <= 1)
@@ -2387,12 +2439,12 @@ public partial class MazeCityGenerator
         for (int i = 1; i < bays; i++)
         {
             float u = Mathf.Lerp(left, right, (float)i / bays);
-            FTube(m, FMetal, P(u, low + 0.01f, rail), high - low - 0.02f, 0.01f, 12);
+            FTube(m, FMetal, P(u, low + 0.01f, rail), high - low - 0.02f, 0.01f, 8);
             if (fc.style == FStyle.Modern || i % 2 == 0) continue;
             float collar = high - 0.155f;
-            FTube(m, FMetal, P(u, collar, rail), 0.034f, 0.017f, 12);
-            FRing(m, FMetal, P(u, collar, rail), 0.01f, 0.017f, false, 12);
-            FRing(m, FMetal, P(u, collar + 0.034f, rail), 0.01f, 0.017f, true, 12);
+            FTube(m, FMetal, P(u, collar, rail), 0.034f, 0.017f, 8);
+            FRing(m, FMetal, P(u, collar, rail), 0.01f, 0.017f, false, 8);
+            FRing(m, FMetal, P(u, collar + 0.034f, rail), 0.01f, 0.017f, true, 8);
         }
 
         float reach = fit.depth + 0.033f;

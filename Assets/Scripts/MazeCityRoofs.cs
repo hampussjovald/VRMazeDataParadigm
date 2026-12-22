@@ -63,6 +63,7 @@ public partial class MazeCityGenerator
         public float lowRun;        // how far in the steep part goes (mansard) or half the width
         public float ridgeHalf;     // half the length of the ridge line
         public Material roofMat, wallMat;
+        public List<float> chimneys;   // where the chimneys stand along the ridge (s); the roof ladder goes up beside one
     }
 
     System.Random roofRng;
@@ -651,6 +652,7 @@ public partial class MazeCityGenerator
         }
 
         int chimneyStart = m.roofTris.Count;
+        var chimneyAt = new List<float>(2);
         // chimneys stand on the ridge, their foot is buried in the roof
         if ((kind == RoofKind.Gable || kind == RoofKind.Hip || kind == RoofKind.Mansard) && roofRng.NextDouble() < chimneyChance)
         {
@@ -696,6 +698,7 @@ public partial class MazeCityGenerator
                              RP(s+radius,level,radius), RP(s-radius,level,radius));
                 }
                 else RBox(s - 0.35f, s + 0.35f, bottom, top, -0.35f, 0.35f);
+                chimneyAt.Add(s);
                 roofChimneys++;
             }
         }
@@ -720,6 +723,13 @@ public partial class MazeCityGenerator
         mesh.SetVertices(m.v);
         mesh.SetNormals(m.n);
         mesh.SetUVs(0, m.uv);
+        // The weathering of the roofing (StreetDaylight, CITY_ROOF and CITY_TILE) needs the height on the
+        // slope: 0 at the eave, 1 at the ridge (w = 2 marks it). The gable walls ignore it.
+        float slopeRise = kind == RoofKind.Mono ? riseMono : (kind == RoofKind.Flat ? 0f : rise);
+        var onSlope = new List<Vector4>(m.v.Count);
+        for (int i = 0; i < m.v.Count; i++)
+            onSlope.Add(new Vector4(slopeRise > 0.1f ? Mathf.Clamp01((m.v[i].y - yb) / slopeRise) : 0.5f, 0f, 0f, 2f));
+        mesh.SetUVs(3, onSlope);
         bool hasWall = m.wallTris.Count > 0;
         mesh.subMeshCount = hasWall ? 2 : 1;
         mesh.SetTriangles(m.roofTris, 0);
@@ -745,6 +755,7 @@ public partial class MazeCityGenerator
         info.ridgeHalf = ridgeHalf;
         info.roofMat = roofMat;
         info.wallMat = wallMat;
+        info.chimneys = chimneyAt;
         roofInfos[index] = info;
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var mr = go.AddComponent<MeshRenderer>();

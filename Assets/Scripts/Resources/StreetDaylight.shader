@@ -46,7 +46,7 @@ Shader "City/StreetDaylight"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
-            #pragma multi_compile_local _ CITY_GLASS CITY_PLASTER CITY_BRICK CITY_ROAD CITY_PAVING
+            #pragma multi_compile_local _ CITY_GLASS CITY_PLASTER CITY_BRICK CITY_ROAD CITY_PAVING CITY_ROOF CITY_TILE CITY_STONE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
 
             #if !defined(CITY_GLASS)
@@ -73,6 +73,46 @@ Shader "City/StreetDaylight"
             float4 _CityReliefScale;
             float4x4 _CityWorldToLocal;
             float4 _CityBounds;
+            float4 _CityHaze; // density per metre, start distance, strength
+
+            // Aerial perspective: far surfaces take on the colour of the sky low above the
+            // horizon in their direction. The sky map is the scene's own, so the haze always
+            // matches the skybox. Nothing within the start distance changes.
+            half3 CityHaze(half3 color, float3 pos)
+            {
+                UNITY_BRANCH if (_CityHaze.x <= 0.0) return color;
+                float3 toPixel = pos - GetCameraPositionWS();
+                float dist = length(toPixel);
+                half amount = (half)((1.0 - exp(-max(0.0, dist - _CityHaze.y) * _CityHaze.x)) * _CityHaze.z);
+                UNITY_BRANCH if (amount < 0.002h) return color;
+                float3 dir = toPixel / max(dist, 0.001);
+                dir.y = max(dir.y * 0.35, 0.03);
+                half4 skyMap = SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap,
+                    sampler_GlossyEnvironmentCubeMap, normalize(dir), 6.0);
+                half3 haze = DecodeHDREnvironment(skyMap, _GlossyEnvironmentCubeMap_HDR);
+                return lerp(color, haze, amount);
+            }
+
+            // Smooth value noise in metres. Every use has features of 0.3 m or more,
+            // so it never shimmers in the distance or between the eyes.
+            float CityHash(float2 p)
+            {
+                float3 p3 = frac(float3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return frac((p3.x + p3.y) * p3.z);
+            }
+
+            float CityNoise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                float2 u = f * f * (3.0 - 2.0 * f);
+                float a = CityHash(i);
+                float b = CityHash(i + float2(1.0, 0.0));
+                float c = CityHash(i + float2(0.0, 1.0));
+                float d = CityHash(i + float2(1.0, 1.0));
+                return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+            }
 
             #if defined(CITY_GLASS)
             TEXTURE3D(_CityHorizon); SAMPLER(sampler_CityHorizon);
@@ -107,11 +147,17 @@ Shader "City/StreetDaylight"
 
             Varyings StreetVertex(Attributes attrs, float4 wear : TEXCOORD3, out float4 patina : TEXCOORD10)
             {
-                // Only generated wall charts have a negative fourth component.
-                // UV0, absent channels and unrelated scan UVs carry no shelter.
-                patina = wear.w <= -1.0 ? wear : float4(0,0,0,-1);
-                if (patina.x >= 0.0)
-                    patina.zw = float2(patina.z, -patina.w - 1.0) * _CityReliefScale.xy;
+                #if defined(CITY_ROOF) || defined(CITY_TILE)
+                    // Roofs carry their own channel: x = height on the slope, 0 at the
+                    // eave and 1 at the ridge, marked by w = 2. Others sit mid-slope.
+                    patina = wear.w > 1.5 ? wear : float4(0.5, 0, 0, 0);
+                #else
+                    // Only generated wall charts have a negative fourth component.
+                    // UV0, absent channels and unrelated scan UVs carry no shelter.
+                    patina = wear.w <= -1.0 ? wear : float4(0,0,0,-1);
+                    if (patina.x >= 0.0)
+                        patina.zw = float2(patina.z, -patina.w - 1.0) * _CityReliefScale.xy;
+                #endif
                 return LitPassVertex(attrs);
             }
 
@@ -143,7 +189,7 @@ Shader "City/StreetDaylight"
                     {
                         half3 env = GlossyEnvironmentReflection(ray, pos, 0.24h, 1.0h, screenUV);
                         half amount = 0.076h + 0.052h * elevation + 0.17h * edge;
-                        return half4(navy + GlassTone(env, 0.34h, 2.4h) * amount, 1);
+                        return half4(CityHaze(navy + GlassTone(env, 0.34h, 2.4h) * amount, pos), 1);
                     }
 
                     // Start outside the reveal, even on reversed or recessed panes.
@@ -181,7 +227,7 @@ Shader "City/StreetDaylight"
                         // off the reflection at grazing angles without a sun glint.
                         half fresnel = edge * grazing * grazing;
                         half amount = 0.125h + 0.065h * elevation + 0.34h * fresnel;
-                        return half4(navy + buildings * amount * strength, 1);
+                        return half4(CityHaze(navy + buildings * amount * strength, pos), 1);
                     }
 
                     half sunlit = dot(weights, SAMPLE_TEXTURE2D_LOD(_CityBounce, sampler_CitySky, uv, 0).rgb);
@@ -195,7 +241,7 @@ Shader "City/StreetDaylight"
                     UNITY_BRANCH if (mode < 1.5)
                     {
                         half3 wash = lerp(masonry, daylight, elevation * (0.16h + 0.68h * openSky));
-                        return half4(navy + GlassTone(wash, 0.36h, 2.1h) * amount, 1);
+                        return half4(CityHaze(navy + GlassTone(wash, 0.36h, 2.1h) * amount, pos), 1);
                     }
 
                     // Old Glass bends both the silhouette and the street image.
@@ -214,7 +260,7 @@ Shader "City/StreetDaylight"
                         half3 env = GlossyEnvironmentReflection(ray, pos, 0.21h, 1.0h, screenUV);
                         reflected = lerp(reflected, GlassTone(env, 0.42h, 2.1h), 0.48h);
                     }
-                    return half4(navy + reflected * amount, 1);
+                    return half4(CityHaze(navy + reflected * amount, pos), 1);
                 #else
                     float2 uv = input.uv;
                     #if defined(CITY_BRICK)
@@ -225,13 +271,18 @@ Shader "City/StreetDaylight"
                     InputData lighting;
                     InitializeInputData(input, surface.normalTS, lighting);
                     InitializeBakedGIData(input, lighting);
+                    #if defined(CITY_ROOF) || defined(CITY_TILE)
+                        float4 shelter = float4(0,0,0,0);
+                    #else
+                        float4 shelter = patina;
+                    #endif
 
                     // Lookup in generator metres, independent of screen position and eye.
                     // Project bays onto their host facade to keep the stone courses lit together.
                     float3 p = mul(_CityWorldToLocal, float4(pos,1)).xyz;
                     float2 outward = mul((float3x3)_CityWorldToLocal, n).xz;
                     float2 skyPoint = p.xz + outward * 0.16;
-                    if (patina.x < -0.5) skyPoint += patina.yz;
+                    if (shelter.x < -0.5) skyPoint += shelter.yz;
                     float2 mapUV = (skyPoint - _CityBounds.xy) * _CityBounds.zw;
                     half4 sky = SAMPLE_TEXTURE2D(_CitySky, sampler_CitySky, mapUV);
                     half4 lightReturn = SAMPLE_TEXTURE2D(_CityBounce, sampler_CitySky, mapUV);
@@ -268,11 +319,11 @@ Shader "City/StreetDaylight"
 
                     // Occlude indirect diffuse and specular together, including the stone
                     // returns. Leave URP's direct solar shadow and material normals intact.
-                    half edge = saturate(patina.x);
-                    half reveal = saturate(patina.x - 1.0);
+                    half edge = saturate(shelter.x);
+                    half reveal = saturate(shelter.x - 1.0);
                     half contact = 0.0h;
-                    if (patina.w > 0.0)
-                        contact = SAMPLE_TEXTURE2D_LOD(_CityRelief, sampler_CitySky, patina.zw, 0).r;
+                    if (shelter.w > 0.0)
+                        contact = SAMPLE_TEXTURE2D_LOD(_CityRelief, sampler_CitySky, shelter.zw, 0).r;
                     // A kerb or a step isn't the foot of a building. Use distance to
                     // the footprint instead of darkening every low vertical normal.
                     half foot = sky.a * (1.0h - smoothstep(0.13, 0.91, p.y));
@@ -305,12 +356,52 @@ Shader "City/StreetDaylight"
                         #if !defined(CITY_ROAD)
                             // Distances are attached to the actual mesh openings.
                             // The scan modulates weathering, never the light visibility.
-                            half runoff = patina.x < -0.5 ? 0.0h : patina.y;
+                            half runoff = shelter.x < -0.5 ? 0.0h : shelter.y;
                             half streak = smoothstep(0.24h, 1.02h, runoff + grain * 1.6h);
                             surface.albedo *= lerp(half3(1,1,1), half3(0.77,0.75,0.7), streak);
                             half damp = 1.0h - smoothstep(0.1, 1.12 + grain * 2.0, p.y);
                             surface.albedo *= lerp(half3(1,1,1), half3(0.71,0.69,0.65), damp);
                         #endif
+                    #endif
+                    #if defined(CITY_ROOF) || defined(CITY_TILE)
+                        // Weather on the roofing. Broad patches break the repeat of the
+                        // texture and vary the sheen; rain leaves streaks down the slope,
+                        // darkest towards the eave; the top of a slope is a little chalky.
+                        float2 downhill = n.xz;
+                        float run = dot(downhill, downhill);
+                        float2 eaveDir = run > 0.0001 ? float2(-downhill.y, downhill.x) * rsqrt(run) : float2(1.0, 0.0);
+                        float across = dot(pos.xz, eaveDir);
+                        half rise = saturate(patina.x);
+                        half blotch = CityNoise(pos.xz * 0.41 + float2(17.3, 5.1)) * 0.65h
+                                   + CityNoise(pos.xz * 1.37 + float2(3.7, 41.9)) * 0.35h;
+                        half streak = CityNoise(float2(across * 2.3, pos.y * 0.37 + 11.7));
+                        streak = smoothstep(0.45h, 0.95h, streak) * (1.0h - rise) * (1.0h - rise);
+                        half3 roofing = surface.albedo * (0.9h + 0.2h * blotch);
+                        roofing *= 1.0h - 0.22h * streak;
+                        surface.smoothness = saturate(surface.smoothness * (0.75h + 0.5h * blotch) - 0.08h * rise);
+                        #if defined(CITY_TILE)
+                            // Old clay carries lichen: pale grey-green patches, more of
+                            // them on the lower courses where the tiles stay damp.
+                            half lichen = CityNoise(pos.xz * 0.93 + float2(29.1, 7.7)) * 0.7h
+                                        + CityNoise(pos.xz * 3.1 + float2(5.3, 19.4)) * 0.3h;
+                            lichen = smoothstep(0.62h, 0.82h, lichen + 0.12h * (1.0h - rise));
+                            roofing = lerp(roofing, half3(0.36h, 0.37h, 0.30h), lichen * 0.55h);
+                            surface.smoothness *= 1.0h - 0.6h * lichen;
+                        #endif
+                        surface.albedo = roofing;
+                    #endif
+                    #if defined(CITY_STONE)
+                        // Stone and cast trims. Two broad samples of the scan itself vary
+                        // the tone without repeating; dust and soot settle on the upper
+                        // faces (sills, steps, cornice tops) and dull them.
+                        half3 broadA = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv * 0.21 + float2(0.71, 0.29)).rgb;
+                        half3 broadB = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv * 0.083 + float2(0.13, 0.57)).rgb;
+                        half tone = clamp(dot(broadA - broadB, half3(0.25h, 0.6h, 0.15h)) * 1.3h, -0.1h, 0.1h);
+                        surface.albedo *= 1.0h + tone;
+                        half top = smoothstep(0.55h, 0.9h, n.y);
+                        half dust = CityNoise(pos.xz * 1.9 + pos.y * 0.7) * 0.6h + 0.4h;
+                        surface.albedo *= 1.0h - 0.24h * top * dust;
+                        surface.smoothness *= 1.0h - 0.5h * top;
                     #endif
                     // When a single pixel covers several normal directions, widen
                     // the highlight instead of letting it flash between frames.
@@ -324,6 +415,7 @@ Shader "City/StreetDaylight"
                     // without raising black or desaturating sunlit plaster.
                     half luma = dot(lit.rgb, half3(0.2126h,0.7152h,0.0722h));
                     lit.rgb *= 1.0h + 0.48h / (1.0h + 24.0h * max(0.0h, luma));
+                    lit.rgb = CityHaze(lit.rgb, pos);
                     return half4(MixFog(lit.rgb,lighting.fogCoord),1);
                 #endif
             }

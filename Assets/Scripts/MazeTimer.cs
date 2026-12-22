@@ -308,9 +308,37 @@ public class MazeTimer : MonoBehaviour
         }
     }
 
+    // What the display shows changes about once a second: the text is only rebuilt then, not every frame
+    TimerMode shownMode;
+    int shownSeconds = int.MinValue, shownYou = -1, shownTotal = -1, shownReference = -1, shownFlags = -1, shownBonus;
+    string shownLabel;
+
     void RefreshDisplay()
     {
         if (text == null) return;
+
+        float clock = mode == TimerMode.Countdown ? Remaining : (mode == TimerMode.CountUp ? Elapsed : 0f);
+        int seconds = Mathf.FloorToInt(Mathf.Max(0f, clock));
+        bool coins = showCollectibleCount && maze != null && maze.CollectibleTotal > 0;
+        int total = coins ? maze.CollectibleTotal : 0, collectedNow = coins ? maze.CollectedCount : 0;
+        bool exitOpen = coins && maze.AllCollected;
+        bool comparing = coins && !exitOpen && ComparisonActive;
+        int referenceNow = comparing ? ReferenceCoins : 0;
+        bool popup = Time.unscaledTime < bonusPopupUntil;
+        int flags = (mode == TimerMode.Countdown && Remaining <= warningSeconds ? 1 : 0) | (exitOpen ? 2 : 0)
+                  | (comparing ? 4 : 0) | (popup ? 8 : 0);
+        int bonusNow = popup ? Mathf.RoundToInt(lastBonus * 100f) : 0;
+        if (mode == shownMode && seconds == shownSeconds && collectedNow == shownYou && total == shownTotal &&
+            referenceNow == shownReference && flags == shownFlags && bonusNow == shownBonus && (object)comparisonLabel == (object)shownLabel)
+            return;
+        shownMode = mode;
+        shownSeconds = seconds;
+        shownYou = collectedNow;
+        shownTotal = total;
+        shownReference = referenceNow;
+        shownFlags = flags;
+        shownBonus = bonusNow;
+        shownLabel = comparisonLabel;
 
         string line1 = "";
         Color c = Color.white;

@@ -36,6 +36,7 @@ public partial class MazeCityGenerator
     {
         public FMesh m;               // wall details
         public FMesh mr;              // roof details
+        public FMesh mg;              // roof safety gear: thin, so it has its own distance switch-off and no shadow
         public FMesh collision;
         public readonly List<System.Action> details = new List<System.Action>();
         public FStyle style;
@@ -163,6 +164,7 @@ public partial class MazeCityGenerator
         fc.m = c.Rent();
         fc.mr = c.Rent();
         fc.collision = c.Rent();
+        fc.mg = c.Rent();
         fc.m.charts = shell?.charts;
         float width = a.xb - a.xa, depth = a.zb - a.za;
         fc.m.centre = fc.mr.centre = new Vector3((a.xb + a.xa) * 0.5f, 0f, (a.zb + a.za) * 0.5f);
@@ -821,6 +823,7 @@ public partial class MazeCityGenerator
         FFootingCorners(fc);
         FQuoinCorners(fc);
         if (!fc.noExtras && dormersEnabled && fc.roof != null) FacadeRoofDetails(fc, c, group);
+        if (roofGearEnabled && !fc.plain && fc.roof != null) fc.details.Add(() => FRoofGear(fc));   // MazeCityFacadeRoof.cs
     }
 
     void UploadFacade(FacadeCtx fc, DecorCtx c)
@@ -828,6 +831,7 @@ public partial class MazeCityGenerator
         // the details are not in the group of the window and door models: they stay when the models far away are switched off
         FacadeBuildMesh(fc, fc.m, c.decorRoot, "Facade_" + (fc.index + 1));
         FacadeBuildMesh(fc, fc.mr, c.decorRoot, "FacadeRoof_" + (fc.index + 1));
+        FacadeBuildMesh(fc, fc.mg, c.decorRoot, "RoofGear_" + (fc.index + 1));
         // Keep the coarse, closed collision hulls active independently of visual LOD.
         // One static mesh per lot, never a collider per spindle or decorative bead.
         FMesh hull = fc.collision;
@@ -894,18 +898,29 @@ public partial class MazeCityGenerator
         }
         mesh.RecalculateBounds();
         tangentTimer.Start();
-        mesh.RecalculateTangents();
+        // The tangents are made with the geometry on the worker thread (FTangents); this was 1.2 s on the main thread.
+        if (m.tangents != null && m.tangents.Count == m.v.Count) mesh.SetTangents(m.tangents);
+        else mesh.RecalculateTangents();
         tangentTimer.Stop();
 
+        bool gear = name.StartsWith("RoofGear_");
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var rend = go.AddComponent<MeshRenderer>();
         rend.sharedMaterials = mats;
-        rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        // A 3 cm bar cannot be drawn into a shadow map without flickering, so the roof gear casts none.
+        rend.shadowCastingMode = gear ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
         // registered for the distance switch-off (LateUpdate in MazeCityDecor.cs)
         Bounds mb = mesh.bounds;
         var part = new DecorGroup { t = go.transform, centre = go.transform.TransformPoint(mb.center),
             radius = Mathf.Sqrt(mb.extents.x * mb.extents.x + mb.extents.z * mb.extents.z) };
-        if (name.StartsWith("FacadeRoof_")) facadeRoofParts.Add(part); else facadeParts.Add(part);
+        if (gear)
+        {
+            roofGearParts.Add(part);
+            roofGearTris += triCount;
+            return;
+        }
+        if (name.StartsWith("FacadeRoof_")) facadeRoofParts.Add(part);
+        else facadeParts.Add(part);
         facadeCount++;
         facadeTris += triCount;
     }

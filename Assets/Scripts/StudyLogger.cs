@@ -94,6 +94,12 @@ public class StudyLogger : MonoBehaviour
     readonly HashSet<string> seenCollectibles = new HashSet<string>();
     double timeAllCollected;
 
+    // What a collider is logged as, looked up once per collider: GetComponentInParent, the collider's name and the
+    // category text were made again every frame. The strings written are the same.
+    readonly Dictionary<Collider, (GazeTarget target, string id, string category)> hitNames =
+        new Dictionary<Collider, (GazeTarget target, string id, string category)>();
+    readonly Dictionary<TileType, string> tileNames = new Dictionary<TileType, string>();
+
     // ------------------------------------------------------------------
 
     void Awake()
@@ -201,6 +207,7 @@ public class StudyLogger : MonoBehaviour
         frameIndex = 0; distance = 0; hasTile = false;
         visited.Clear();
         seenCollectibles.Clear();
+        hitNames.Clear();   // a new run has a new city
         tileEntries = revisits = deadEnds = offPathEntries = decisions = correctDecisions = lockedGoalVisits = 0;
         eyeValidSamples = totalSamples = 0;
         timeAllCollected = -1;
@@ -268,9 +275,16 @@ public class StudyLogger : MonoBehaviour
         Vector2Int hitTile = new Vector2Int(-1, -1);
         if (Physics.Raycast(gazeOrigin, gazeDir, out RaycastHit hit, maxGazeDistance, gazeLayers, QueryTriggerInteraction.Collide))
         {
-            var gt = hit.collider.GetComponentInParent<GazeTarget>();
-            hitId = gt != null ? gt.targetId : hit.collider.name.Replace(',', '_');
-            hitCat = gt != null ? gt.category.ToString() : "Other";
+            if (!hitNames.TryGetValue(hit.collider, out var named))
+            {
+                var found = hit.collider.GetComponentInParent<GazeTarget>();
+                named = (found, found != null ? found.targetId : hit.collider.name.Replace(',', '_'),
+                         found != null ? found.category.ToString() : "Other");
+                hitNames[hit.collider] = named;
+            }
+            var gt = named.target;
+            hitId = named.id;
+            hitCat = named.category;
             hitPoint = hit.point;
             hitDist = hit.distance;
             if (maze != null) hitTile = maze.WorldToTile(hit.point);
@@ -293,7 +307,7 @@ public class StudyLogger : MonoBehaviour
         row.Append(t.ToString("0.0000", C)).Append(',').Append(frameIndex++).Append(',').Append(F(dt)).Append(',');
         V(hp); row.Append(F(hq.x)).Append(',').Append(F(hq.y)).Append(',').Append(F(hq.z)).Append(',').Append(F(hq.w)).Append(','); V(hf);
         row.Append(F(speed)).Append(',').Append(F(distance)).Append(',');
-        if (hasTile) row.Append(currentTile.x).Append(',').Append(currentTile.y).Append(',').Append(maze.GetTileType(currentTile)).Append(',');
+        if (hasTile) row.Append(currentTile.x).Append(',').Append(currentTile.y).Append(',').Append(TileName(maze.GetTileType(currentTile))).Append(',');
         else row.Append("-1,-1,None,");
         row.Append(maze != null ? maze.CollectedCount : 0).Append(',');
         if (timer != null && timer.IsCountdown) row.Append(F(timer.Remaining));
@@ -332,8 +346,10 @@ public class StudyLogger : MonoBehaviour
     void CheckCollectibles(Vector3 headWorld, double t)
     {
         if (maze == null) return;
-        foreach (var c in maze.Collectibles)
+        var all = maze.Collectibles;
+        for (int i = 0; i < all.Count; i++)   // (a foreach over the interface made an enumerator every frame)
         {
+            var c = all[i];
             if (c == null || c.collected) continue;
             Vector3 d = c.transform.position - headWorld; d.y = 0;
             if (d.magnitude > collectRadius) continue;
@@ -515,6 +531,17 @@ public class StudyLogger : MonoBehaviour
                 offPathEntries.ToString(C), decisions.ToString(C), correctDecisions.ToString(C),
                 (totalSamples > 0 ? 100.0 * eyeValidSamples / totalSamples : 0).ToString("0.0", C)));
         }
+    }
+
+    // The name of a tile type as Append(object) wrote it, made once per type
+    string TileName(TileType type)
+    {
+        if (!tileNames.TryGetValue(type, out string name))
+        {
+            name = type.ToString();
+            tileNames[type] = name;
+        }
+        return name;
     }
 
     static string F(float v) => v.ToString("0.#####", C);
